@@ -678,7 +678,9 @@ model WhatsAppContact {
   waId       String            @id
   /// Their WhatsApp profile name.
   name       String?
-  /// Replied STOP: no business-started messages until they reply START.
+  /// Agreed (on a form, the member portal, or by replying START) to messages we start.
+  optedInAt  DateTime?
+  /// Replied STOP / unticked: wins over optedInAt until they opt in again.
   optedOutAt DateTime?
   createdAt  DateTime          @default(now())
   updatedAt  DateTime          @updatedAt

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { prisma } from "@/lib/database";
+import { APP_CONFIG } from "@/constants";
 import ElimHourLiveCard from "../_components/ElimHourLiveCard";
 import LatestMessage from "../_components/LatestMessage";
 import Testimonials from "../_components/Testimonials";
@@ -461,6 +462,14 @@ export default async function NewHerePage() {
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             <AskElimButton className="px-6 py-3 rounded-full font-medium bg-crayola text-white hover:bg-crayola/90 transition-colors" />
+            <a
+              href={APP_CONFIG.whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-6 py-3 rounded-full font-medium border-2 border-white/80 text-white hover:bg-white/10 transition-colors"
+            >
+              Chat on WhatsApp
+            </a>
             <a
               href="#plan-your-visit"
               className="px-6 py-3 rounded-full font-medium border-2 border-white/80 text-white hover:bg-white/10 transition-colors"

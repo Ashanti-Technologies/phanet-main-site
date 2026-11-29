@@ -47,6 +47,8 @@ export const planFirstVisitSchema = z
     /** One of the upcoming Elim Hours offered on the form (checked on the server). */
     plannedFor: z.iso.datetime(),
     prayerRequest: optionalText(2000),
+    /** Ticked "Send me WhatsApp reminders" (needs a phone). */
+    whatsappOptIn: z.boolean().optional(),
     /** Honeypot: people never see it, bots fill it. */
     website: z.string().optional(),
   })

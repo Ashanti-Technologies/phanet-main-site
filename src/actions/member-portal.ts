@@ -15,6 +15,7 @@ import {
   type MemberNotificationsUpdateInput,
   type MemberProfileUpdateInput,
 } from "@/lib/schemas/self-service.schema";
+import { syncWhatsAppConsent } from "@/lib/whatsapp-consent";
 
 async function requireLinkedMember() {
   const { session, member } = await getCurrentMemberForPortal();
@@ -142,7 +143,7 @@ export async function updateMyPhoto(input: {
 export async function updateMyNotifications(
   input: MemberNotificationsUpdateInput,
 ) {
-  const data = memberNotificationsUpdateSchema.parse(input);
+  const { notifyByWhatsapp, ...data } = memberNotificationsUpdateSchema.parse(input);
   const { session, member } = await requireLinkedMember();
   await requirePermission("update", "Member", { userId: session.user.id });
 
@@ -150,6 +151,7 @@ export async function updateMyNotifications(
     where: { id: member.id },
     data,
   });
+  await syncWhatsAppConsent(member.whatsapp ?? member.phone, notifyByWhatsapp, member.fullName);
 
   await logAudit({
     action: "member_portal.notifications_update",

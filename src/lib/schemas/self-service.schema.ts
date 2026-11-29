@@ -103,6 +103,8 @@ export const memberProfileUpdateSchema = z.object({
 export const memberNotificationsUpdateSchema = z.object({
   notifyByEmail: z.coerce.boolean(),
   notifyBySms: z.coerce.boolean(),
+  /** Consent is stored per number (whatsapp_contact), not on the member. */
+  notifyByWhatsapp: z.boolean().optional(),
 });
 
 export const eventRsvpSchema = z.object({

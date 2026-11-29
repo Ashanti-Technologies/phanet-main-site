@@ -17,6 +17,7 @@ import {
   routeGuestSchema,
   type PlanFirstVisitInput,
 } from "@/lib/schemas/guest.schema";
+import { setWhatsAppConsent } from "@/lib/whatsapp-consent";
 
 type PlanResult = { ok: true; plannedFor: string; firstName: string } | { ok: false; error: string };
 
@@ -103,6 +104,8 @@ export async function planFirstVisit(input: PlanFirstVisitInput): Promise<PlanRe
       });
     }
 
+    if (d.whatsappOptIn && phone) await setWhatsAppConsent(phone, true, d.fullName);
+
     track("guest_planned_visit", null, {
       heard_from: d.heardFrom,
       chapter: unit?.name ?? "National",
@@ -110,6 +113,7 @@ export async function planFirstVisit(input: PlanFirstVisitInput): Promise<PlanRe
       has_prayer_request: !!d.prayerRequest,
       has_email: !!email,
       has_phone: !!phone,
+      whatsapp_opt_in: !!(d.whatsappOptIn && phone),
     });
     log.info("guests", "first visit planned", { guestId: guest.id, chapter: unit?.name ?? "national" });
     revalidatePath("/admin/guests");

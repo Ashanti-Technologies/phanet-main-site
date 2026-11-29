@@ -3,6 +3,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Facebook, Instagram, Youtube } from "lucide-react";
+import { IconBrandWhatsapp } from "@tabler/icons-react";
+import { APP_CONFIG } from "@/constants";
 import DarkDotBackground from "./DarkDotBackground";
 
 // Custom TikTok icon component
@@ -169,6 +171,15 @@ export default function Footer() {
               >
                 <TikTokIcon className="h-6 w-6" />
                 <span className="sr-only">TikTok</span>
+              </a>
+              <a
+                href={APP_CONFIG.whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex h-11 w-11 items-center justify-center rounded-full bg-white/5 text-gray-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950 motion-reduce:transition-none"
+              >
+                <IconBrandWhatsapp aria-hidden="true" className="h-6 w-6" />
+                <span className="sr-only">Chat with us on WhatsApp</span>
               </a>
             </div>
           </div>

@@ -55,6 +55,28 @@ export async function sendWhatsAppText(to: string, body: string): Promise<SendRe
   }
 }
 
+/**
+ * Blue ticks + "typing…" on their message. Meta clears the indicator when we
+ * reply, or after 25s. Best-effort: a failure here must not block the reply.
+ */
+export async function showTyping(wamid: string): Promise<void> {
+  if (!whatsappConfigured()) return;
+  await fetch(`${GRAPH_URL}/${process.env.WHATSAPP_PHONE_NUMBER_ID}/messages`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${process.env.WHATSAPP_ACCESS_TOKEN}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      messaging_product: "whatsapp",
+      status: "read",
+      message_id: wamid,
+      typing_indicator: { type: "text" },
+    }),
+    signal: AbortSignal.timeout(5_000),
+  }).catch(() => {});
+}
+
 /** Meta signs webhook bodies with the app secret: X-Hub-Signature-256 = "sha256=<hex>". */
 export function verifyWhatsAppSignature(rawBody: string, header: string | null, appSecret: string): boolean {
   const expected = Buffer.from(`sha256=${createHmac("sha256", appSecret).update(rawBody).digest("hex")}`);

@@ -17,6 +17,7 @@ import {
 type MemberListFilter = z.output<typeof memberListFilterSchema>;
 import { logAudit } from "@/lib/audit";
 import { mergeMembers } from "@/lib/member-merge";
+import { syncWhatsAppConsent } from "@/lib/whatsapp-consent";
 
 const memberInclude = {
   units: { include: { unit: { select: { id: true, name: true } } } },
@@ -181,7 +182,7 @@ export async function getMemberById(id: string) {
 }
 
 async function memberWriteData(input: ReturnType<typeof memberCreateSchema.parse>) {
-  const { unitIds: _u, tagIds: _t, ...rest } = input;
+  const { unitIds: _u, tagIds: _t, notifyByWhatsapp: _w, ...rest } = input;
   return { ...rest, ...(await resolveMemberLocation(rest)) };
 }
 
@@ -202,6 +203,7 @@ export async function createMember(input: MemberCreateInput) {
     },
     include: memberInclude,
   });
+  await syncWhatsAppConsent(member.whatsapp ?? member.phone, data.notifyByWhatsapp, member.fullName);
 
   await logAudit({
     action: "member.create",
@@ -242,6 +244,8 @@ export async function updateMember(input: MemberUpdateInput) {
       include: memberInclude,
     });
   });
+
+  await syncWhatsAppConsent(member.whatsapp ?? member.phone, data.notifyByWhatsapp, member.fullName);
 
   await logAudit({
     action: "member.update",

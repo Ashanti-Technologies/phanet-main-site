@@ -60,6 +60,7 @@ export type MemberFormValues = {
   notes: string;
   notifyByEmail: boolean;
   notifyBySms: boolean;
+  notifyByWhatsapp: boolean;
   householdId: string;
   unitIds: string[];
   tagIds: string[];
@@ -92,6 +93,7 @@ export const emptyMemberValues: MemberFormValues = {
   notes: "",
   notifyByEmail: true,
   notifyBySms: true,
+  notifyByWhatsapp: false,
   householdId: "",
   unitIds: [],
   tagIds: [],
@@ -454,6 +456,11 @@ export function MemberForm({
             label="Send SMS notifications"
             checked={values.notifyBySms}
             onChange={(v) => set("notifyBySms", v)}
+          />
+          <ToggleRow
+            label="Agreed to WhatsApp messages (to their WhatsApp number, or phone if none)"
+            checked={values.notifyByWhatsapp}
+            onChange={(v) => set("notifyByWhatsapp", v)}
           />
         </div>
       </Section>

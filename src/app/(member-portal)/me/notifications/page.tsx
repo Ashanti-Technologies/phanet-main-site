@@ -1,8 +1,12 @@
 import { getCurrentMemberOrRedirect } from "@/lib/member-portal";
+import { prisma } from "@/lib/database";
+import { hasWhatsAppConsent, toWaId } from "@/lib/whatsapp-consent";
 import { NotificationsForm } from "./_components/notifications-form";
 
 export default async function MemberNotificationsPage() {
   const { member } = await getCurrentMemberOrRedirect();
+  const waId = toWaId(member.whatsapp ?? member.phone);
+  const contact = waId ? await prisma.whatsAppContact.findUnique({ where: { waId } }) : null;
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
@@ -18,6 +22,8 @@ export default async function MemberNotificationsPage() {
         <NotificationsForm
           notifyByEmail={member.notifyByEmail}
           notifyBySms={member.notifyBySms}
+          whatsappNumber={waId ? `+${waId}` : null}
+          notifyByWhatsapp={hasWhatsAppConsent(contact)}
         />
       </div>
     </div>

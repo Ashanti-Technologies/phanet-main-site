@@ -1,10 +1,11 @@
 import Groq from "groq-sdk";
-import type { ChatCompletionMessageParam, ChatCompletionTool } from "groq-sdk/resources/chat/completions";
+import type { ChatCompletionMessageParam } from "groq-sdk/resources/chat/completions";
 import { prisma } from "@/lib/database";
 import { ELIM_SYSTEM_PROMPT } from "@/lib/elim";
 import { log } from "@/lib/logger";
-import { sendWhatsAppText, toWhatsAppFormatting } from "@/lib/messaging/providers/whatsapp";
-import { track } from "@/lib/posthog-server";
+import { sendWhatsAppText, showTyping, toWhatsAppFormatting } from "@/lib/messaging/providers/whatsapp";
+import { setWhatsAppConsent } from "@/lib/whatsapp-consent";
+import { ELIM_TOOLS, runElimTool, type ToolContext } from "@/lib/whatsapp-tools";
 
 /** Elim on WhatsApp: appended to the shared prompt, never replacing its boundaries. */
 const WHATSAPP_PROMPT = `${ELIM_SYSTEM_PROMPT}
@@ -13,24 +14,9 @@ const WHATSAPP_PROMPT = `${ELIM_SYSTEM_PROMPT}
 You are chatting on WhatsApp, so:
 - Use WhatsApp formatting only: *bold*, _italic_ and "-" lists. No headings, tables or [text](link) links. Write links out in full.
 - Keep replies short: a few short paragraphs at most.
-- Prayer requests: after praying with them, ask whether they'd like their request passed to the PHANET prayer team. Only if they say yes, call save_prayer_request. Never say it was passed on unless the tool succeeded.`;
+- Prayer requests: after praying with them, ask whether they'd like their request passed to the PHANET prayer team. Only if they say yes, call save_prayer_request. Never say it was passed on unless the tool succeeded.
+- For events, dates, registration, giving or finding a chapter, call the matching tool and use only what it returns. Share the links it gives exactly. If someone wants to join a chapter, ask which town they're in, then call find_chapter.`;
 
-const TOOLS: ChatCompletionTool[] = [
-  {
-    type: "function",
-    function: {
-      name: "save_prayer_request",
-      description: "Pass the person's prayer request to the PHANET prayer team. Only call after they agree.",
-      parameters: {
-        type: "object",
-        properties: {
-          request: { type: "string", description: "The prayer request, in the person's own words." },
-        },
-        required: ["request"],
-      },
-    },
-  },
-];
 
 /** The parts of a webhook `messages[]` item we read. */
 export type InboundMessage = {
@@ -80,14 +66,15 @@ export async function handleInbound(m: InboundMessage, profileName?: string) {
       skipDuplicates: true,
     });
     if (count === 0) return;
+    await showTyping(m.id);
 
     let reply: string;
     const keyword = text && optKeyword(text);
     if (keyword === "STOP") {
-      await prisma.whatsAppContact.update({ where: { waId }, data: { optedOutAt: new Date() } });
+      await setWhatsAppConsent(`+${waId}`, false);
       reply = "You won't get updates from PHANET on WhatsApp any more. Reply START to turn them back on. You can still message us any time.";
     } else if (keyword === "START") {
-      await prisma.whatsAppContact.update({ where: { waId }, data: { optedOutAt: null } });
+      await setWhatsAppConsent(`+${waId}`, true);
       reply = "Welcome back! You'll get PHANET updates on WhatsApp again. Reply STOP any time to turn them off.";
     } else if (!text) {
       reply = "Sorry, I can only read text messages for now. Please type your message and I'll gladly help. 🙏";
@@ -123,7 +110,7 @@ async function elimReply(waId: string, name: string | null): Promise<string> {
       temperature: 0.7,
       messages,
       // Last round: no tools, so the model has to answer in words.
-      ...(round < MAX_TOOL_ROUNDS && { tools: TOOLS }),
+      ...(round < MAX_TOOL_ROUNDS && { tools: ELIM_TOOLS }),
     });
     const msg = res.choices[0]?.message;
     if (!msg?.tool_calls?.length) {
@@ -131,28 +118,19 @@ async function elimReply(waId: string, name: string | null): Promise<string> {
     }
     messages.push({ role: "assistant", content: msg.content ?? "", tool_calls: msg.tool_calls });
     for (const call of msg.tool_calls) {
-      messages.push({ role: "tool", tool_call_id: call.id, content: await runTool(call.function.name, call.function.arguments, waId, name) });
+      messages.push({ role: "tool", tool_call_id: call.id, content: await runTool(call.function.name, call.function.arguments, { waId, name }) });
     }
   }
   return "Sorry, I couldn't put a reply together just now. Please try again in a moment.";
 }
 
-async function runTool(tool: string, rawArgs: string, waId: string, name: string | null): Promise<string> {
+async function runTool(tool: string, rawArgs: string, ctx: ToolContext): Promise<string> {
   try {
     const args = JSON.parse(rawArgs || "{}") as Record<string, unknown>;
-    if (tool === "save_prayer_request") {
-      const request = typeof args.request === "string" ? args.request.trim() : "";
-      if (!request) return JSON.stringify({ ok: false, error: "The request was empty." });
-      await prisma.prayerRequest.create({
-        data: { content: request.slice(0, 2000), name, phone: `+${waId}` },
-      });
-      track("prayer_request_submitted", null, { source: "whatsapp", has_name: !!name, has_phone: true });
-      return JSON.stringify({ ok: true });
-    }
-    return JSON.stringify({ ok: false, error: `Unknown tool ${tool}` });
+    return JSON.stringify(await runElimTool(tool, args, ctx));
   } catch (err) {
     log.error("whatsapp", "tool failed", { tool, err });
-    return JSON.stringify({ ok: false, error: "Something went wrong saving that." });
+    return JSON.stringify({ ok: false, error: "That lookup failed. Point them to https://www.phanerosisnetwork.com instead." });
   }
 }
 

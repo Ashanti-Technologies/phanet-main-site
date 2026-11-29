@@ -1,5 +1,7 @@
 import { requirePermission } from "@/lib/auth-guard";
 import { notFound } from "next/navigation";
+import { prisma } from "@/lib/database";
+import { hasWhatsAppConsent, toWaId } from "@/lib/whatsapp-consent";
 import { getMemberById } from "@/actions/members";
 import { getChurchUnits } from "@/actions/church-units";
 import { listTags } from "@/actions/tags";
@@ -36,6 +38,8 @@ export default async function EditMemberPage({
     listHouseholds().catch(() => []),
   ]);
   if (!member) notFound();
+  const waId = toWaId(member.whatsapp ?? member.phone);
+  const contact = waId ? await prisma.whatsAppContact.findUnique({ where: { waId } }) : null;
   await requirePermission("update", "Member", {
     userId: member.userId,
     unitIds: member.units.map((u) => u.unitId),
@@ -72,6 +76,7 @@ export default async function EditMemberPage({
     notes: member.notes ?? "",
     notifyByEmail: member.notifyByEmail,
     notifyBySms: member.notifyBySms,
+    notifyByWhatsapp: hasWhatsAppConsent(contact),
     householdId: member.householdId ?? "",
     unitIds: member.units.map((u) => u.unitId),
     tagIds: member.tags.map((t) => t.tagId),

@@ -63,6 +63,8 @@ export const memberBaseFields = {
   notes: optionalString,
   notifyByEmail: z.coerce.boolean().default(true),
   notifyBySms: z.coerce.boolean().default(true),
+  /** Recorded consent; stored per number in whatsapp_contact, not on the member. */
+  notifyByWhatsapp: z.boolean().optional(),
   householdId: optionalString,
   unitIds: z.array(z.string().min(1)).default([]),
   tagIds: z.array(z.string().min(1)).default([]),

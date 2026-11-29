@@ -7,6 +7,7 @@ import { planFirstVisit } from "@/actions/guests";
 import { buildIcsForEvent, ELIM_HOUR } from "@/lib/events";
 import { HEARD_FROM, HEARD_FROM_LABELS, type HeardFromValue } from "@/lib/schemas/guest.schema";
 import { EMPTY_LOCATION, LocationInput, type LocationValue } from "@/app/components/location-input";
+import { Checkbox } from "@/app/components/ui/checkbox";
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
 import { Textarea } from "@/app/components/ui/textarea";
@@ -64,6 +65,7 @@ export default function PlanVisitForm({
       heardFromOther: String(formData.get("heardFromOther") ?? ""),
       plannedFor,
       prayerRequest: String(formData.get("prayerRequest") ?? ""),
+      whatsappOptIn: formData.get("whatsappOptIn") === "on",
       website: String(formData.get("website") ?? ""),
     }).catch(() => ({ ok: false as const, error: "Something went wrong. Please try again." }));
     setPending(false);
@@ -128,6 +130,12 @@ export default function PlanVisitForm({
         </div>
       </div>
       <p className="-mt-3 text-xs text-gray-500">Give us at least one, so we can send your reminder.</p>
+      <div className="-mt-2 flex items-start gap-2">
+        <Checkbox id="pv-whatsapp" name="whatsappOptIn" className="mt-0.5" />
+        <Label htmlFor="pv-whatsapp" className="text-sm font-normal leading-snug text-gray-700">
+          Send me reminders and updates on WhatsApp. Reply STOP any time to turn them off.
+        </Label>
+      </div>
 
       <div className="grid gap-5 sm:grid-cols-2">
         <div className="space-y-2">
