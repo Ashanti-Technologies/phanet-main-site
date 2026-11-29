@@ -1,4 +1,8 @@
+import { cookies } from "next/headers";
 import { can, getAbilityContext, requireAdmin } from "@/lib/auth-guard";
+import { askSuggestions } from "@/lib/admin-ask";
+import { AskBar } from "./_components/ask-bar";
+import { ASK_BAR_COOKIE } from "./_components/ask-bar-cookie";
 import { exitPreview } from "@/actions/access";
 import { Eye } from "lucide-react";
 import { ROUTE_NEEDS } from "./_components/admin-routes";
@@ -46,6 +50,7 @@ const navigation: NavGroup[] = [
         icon: "dashboard",
         exact: true,
       },
+      { name: "Ask", href: "/admin/ask", icon: "ask" },
     ],
   },
   {
@@ -226,7 +231,11 @@ export default async function AdminLayout({
   children: React.ReactNode;
 }) {
   const session = await requireAdmin();
-  const { preview } = await getAbilityContext();
+  const ctx = await getAbilityContext();
+  const { preview } = ctx;
+  const suggestions = askSuggestions(ctx).map((s) => s.example);
+  // null = nothing Ask could answer for this admin, so no bar and no setting.
+  const askBar = suggestions.length ? (await cookies()).get(ASK_BAR_COOKIE)?.value !== "off" : null;
   const allowed = await allowedHrefs();
   const groups = visibleNavigation(allowed);
 
@@ -279,6 +288,7 @@ export default async function AdminLayout({
                 name={session.user.name ?? "Admin"}
                 email={session.user.email ?? ""}
                 image={session.user.image}
+                askBar={askBar}
               />
             </div>
           </header>
@@ -297,7 +307,9 @@ export default async function AdminLayout({
             </div>
           )}
 
-          <main className="flex-1 overflow-x-hidden">
+          {askBar && <AskBar suggestions={suggestions} />}
+
+          <main className={`flex-1 overflow-x-hidden${askBar ? " pb-24" : ""}`}>
             <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
               {children}
             </div>

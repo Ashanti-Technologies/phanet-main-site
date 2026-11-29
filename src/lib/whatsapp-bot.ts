@@ -6,6 +6,7 @@ import { log } from "@/lib/logger";
 import { sendWhatsAppText, showTyping, toWhatsAppFormatting } from "@/lib/messaging/providers/whatsapp";
 import { setWhatsAppConsent } from "@/lib/whatsapp-consent";
 import { ELIM_TOOLS, runElimTool, type ToolContext } from "@/lib/whatsapp-tools";
+import { ADMIN_ANSWER_PLACEHOLDER, ASK_PATTERN, LINK_PATTERN, askFromWhatsApp, linkFromWhatsApp } from "@/lib/whatsapp-admin";
 
 /** Elim on WhatsApp: appended to the shared prompt, never replacing its boundaries. */
 const WHATSAPP_PROMPT = `${ELIM_SYSTEM_PROMPT}
@@ -69,6 +70,7 @@ export async function handleInbound(m: InboundMessage, profileName?: string) {
     await showTyping(m.id);
 
     let reply: string;
+    let stored: string | undefined;
     const keyword = text && optKeyword(text);
     if (keyword === "STOP") {
       await setWhatsAppConsent(`+${waId}`, false);
@@ -76,12 +78,17 @@ export async function handleInbound(m: InboundMessage, profileName?: string) {
     } else if (keyword === "START") {
       await setWhatsAppConsent(`+${waId}`, true);
       reply = "Welcome back! You'll get PHANET updates on WhatsApp again. Reply STOP any time to turn them off.";
+    } else if (text && LINK_PATTERN.test(text)) {
+      reply = await linkFromWhatsApp(waId, text);
+    } else if (text && ASK_PATTERN.test(text)) {
+      reply = await askFromWhatsApp(contact, text);
+      stored = ADMIN_ANSWER_PLACEHOLDER;
     } else if (!text) {
       reply = "Sorry, I can only read text messages for now. Please type your message and I'll gladly help. 🙏";
     } else {
       reply = await elimReply(waId, contact.name);
     }
-    await sendAndStore(waId, reply);
+    await sendAndStore(waId, reply, stored);
   } catch (err) {
     log.error("whatsapp", "inbound handling failed", { wamid: m.id, err });
   }
@@ -134,13 +141,14 @@ async function runTool(tool: string, rawArgs: string, ctx: ToolContext): Promise
   }
 }
 
-async function sendAndStore(waId: string, body: string) {
+/** Sends `body`; logs `stored` in its place when given (admin answers). */
+async function sendAndStore(waId: string, body: string, stored = body) {
   const res = await sendWhatsAppText(waId, body);
   if (!res.ok) {
     log.error("whatsapp", "reply failed", { waId, err: res.error });
     return;
   }
   await prisma.whatsAppMessage.create({
-    data: { waId, sender: "BOT", body, wamid: res.providerRef },
+    data: { waId, sender: "BOT", body: stored, wamid: res.providerRef },
   });
 }

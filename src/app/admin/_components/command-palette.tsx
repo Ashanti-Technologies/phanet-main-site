@@ -28,6 +28,7 @@ import {
   Wallet,
   Quote,
   UserPlus,
+  Sparkles,
 } from "lucide-react";
 
 type Item = {
@@ -85,6 +86,13 @@ export function CommandPalette({ allowed }: { allowed: string[] }) {
           href: "/admin",
           onSelect: go("/admin"),
           keywords: ["home", "overview"],
+        },
+        {
+          label: "Ask a data question",
+          icon: <Sparkles className="h-4 w-4" />,
+          href: "/admin/ask",
+          onSelect: go("/admin/ask"),
+          keywords: ["ask", "ai", "assistant", "question", "registrations", "stats"],
         },
         {
           label: "Events",

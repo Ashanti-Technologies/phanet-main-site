@@ -7,6 +7,7 @@ import type { Action, Subject } from "@/lib/rbac/permissions";
  */
 export const ROUTE_NEEDS: Record<string, [Action, Subject]> = {
   "/admin": ["access", "AdminPanel"],
+  "/admin/ask": ["access", "AdminPanel"], // tools inside follow each permission
   "/admin/content/events": ["read", "Event"],
   "/admin/content/events/new": ["create", "Event"],
   "/admin/content/pages": ["read", "ContentPage"],

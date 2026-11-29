@@ -2,10 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { LogOut, User as UserIcon } from "lucide-react";
+import { setAskBarVisible } from "./ask-conversation";
 import { signOut } from "@/lib/auth-client";
 import { Button } from "@/app/components/ui/button";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -18,6 +20,8 @@ type Props = {
   name: string;
   email: string;
   image?: string | null;
+  /** Floating Ask bar shown? null when Ask has nothing for this admin. */
+  askBar?: boolean | null;
 };
 
 function initials(name: string) {
@@ -30,7 +34,7 @@ function initials(name: string) {
     .toUpperCase();
 }
 
-export function UserMenu({ name, email, image }: Props) {
+export function UserMenu({ name, email, image, askBar = null }: Props) {
   const router = useRouter();
 
   async function handleSignOut() {
@@ -66,6 +70,20 @@ export function UserMenu({ name, email, image }: Props) {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {askBar !== null && (
+          <>
+            <DropdownMenuCheckboxItem
+              checked={askBar}
+              onCheckedChange={(on) => {
+                setAskBarVisible(on);
+                router.refresh();
+              }}
+            >
+              Floating Ask bar
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
         <DropdownMenuItem
           onClick={handleSignOut}
           className="gap-2 text-destructive focus:text-destructive"

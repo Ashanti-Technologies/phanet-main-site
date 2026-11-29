@@ -34,12 +34,14 @@ import {
   Images,
   Quote,
   UserPlus,
+  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type NavIconName =
   | "dashboard"
+  | "ask"
   | "events"
   | "pages"
   | "homepage"
@@ -73,6 +75,7 @@ export type NavIconName =
 
 const icons: Record<NavIconName, LucideIcon> = {
   dashboard: LayoutDashboard,
+  ask: Sparkles,
   events: CalendarDays,
   pages: FileText,
   homepage: Home,
