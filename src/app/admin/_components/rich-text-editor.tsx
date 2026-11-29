@@ -28,7 +28,10 @@ export function RichTextEditor({
       },
     },
     onUpdate: ({ editor }) => {
-      onChange({ html: editor.getHTML(), json: editor.getJSON() });
+      // ProseMirror attrs are null-prototype objects, which server actions can't
+      // receive (Prisma then crashes on a "temporary client reference"). Round-trip
+      // through JSON so headings, links and ordered lists send as plain objects.
+      onChange({ html: editor.getHTML(), json: JSON.parse(JSON.stringify(editor.getJSON())) });
     },
   });
 
