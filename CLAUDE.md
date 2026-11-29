@@ -12,7 +12,7 @@ The Prisma client is generated into `src/app/generated/prisma` (note: inside `sr
 
 ## Environment
 
-Required env vars (see `.env`): `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `RESEND_API_KEY`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `GROQ_API_KEY`, `YOUTUBE_API_KEY`, `PAYSTACK_SECRET_KEY` (online giving; the Paystack webhook URL is `/api/payments/paystack/webhook`). Optional: `WHATSAPP_VERIFY_TOKEN` + `WHATSAPP_APP_SECRET` (WhatsApp webhook at `/api/messaging/whatsapp/webhook`; receive-only for now), `LOG_LEVEL` (debug|info|warn|error; default debug in dev, info in prod), `LOG_PRISMA_QUERIES=1` (log every Prisma query at debug).
+Required env vars (see `.env`): `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `RESEND_API_KEY`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `GROQ_API_KEY`, `YOUTUBE_API_KEY`, `PAYSTACK_SECRET_KEY` (online giving; the Paystack webhook URL is `/api/payments/paystack/webhook`). Optional: `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` (WhatsApp; webhook at `/api/messaging/whatsapp/webhook`), `LOG_LEVEL` (debug|info|warn|error; default debug in dev, info in prod), `LOG_PRISMA_QUERIES=1` (log every Prisma query at debug).
 
 ## Architecture
 
@@ -53,7 +53,7 @@ Default currency is **GHS** (Paystack is the primary provider for Ghana).
 
 ### Chat assistant ("Elim")
 
-The system prompt in `src/app/api/chat/route.ts` plus the knowledge base in `src/lib/knowledge-base.ts` enforce a strict topical scope (PHANET + Christian faith only) and explicit jailbreak resistance. **Do not weaken these guardrails** when editing the prompt — the refusal language is intentional.
+The system prompt in `src/lib/elim.ts` (shared by the website chat and the WhatsApp bot in `src/lib/whatsapp-bot.ts`, which only appends to it) plus the knowledge base in `src/lib/knowledge-base.ts` enforce a strict topical scope (PHANET + Christian faith only) and explicit jailbreak resistance. **Do not weaken these guardrails** when editing the prompt — the refusal language is intentional.
 
 ### Automatic messages
 

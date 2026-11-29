@@ -673,6 +673,39 @@ model MessageLog {
   @@map("message_log")
 }
 
+/// Someone who has messaged our WhatsApp number. waId = digits only, e.g. "233241234567".
+model WhatsAppContact {
+  waId       String            @id
+  /// Their WhatsApp profile name.
+  name       String?
+  /// Replied STOP: no business-started messages until they reply START.
+  optedOutAt DateTime?
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+  messages   WhatsAppMessage[]
+
+  @@map("whatsapp_contact")
+}
+
+enum WhatsAppSender {
+  CONTACT
+  BOT
+}
+
+model WhatsAppMessage {
+  id        String          @id @default(cuid())
+  waId      String
+  contact   WhatsAppContact @relation(fields: [waId], references: [waId], onDelete: Cascade)
+  sender    WhatsAppSender
+  body      String          @db.Text
+  /// Meta's message id ("wamid.…"); unique so webhook retries are ignored.
+  wamid     String?         @unique
+  createdAt DateTime        @default(now())
+
+  @@index([waId, createdAt])
+  @@map("whatsapp_message")
+}
+
 /// Non-secret third-party config edited from /admin/settings/integrations
 /// (e.g. "sms.providers" = failover order). API keys stay in env vars.
 model IntegrationSetting {
