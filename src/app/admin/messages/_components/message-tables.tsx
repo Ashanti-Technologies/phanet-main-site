@@ -46,6 +46,8 @@ export type TemplateRow = {
   type: "Automatic" | "Custom";
   status?: "Set up" | "Not set up";
   system?: { variables: string[]; required: boolean };
+  /** Full email HTML as sent (automatic emails, branded shell); else the body is previewed bare. */
+  previewHtml?: string;
 };
 
 const tpl = columnHelper<TemplateRow>();

@@ -5,7 +5,7 @@ import {
   Card,
   CardContent,
 } from "@/app/components/ui/card";
-import { SYSTEM_TEMPLATES } from "@/lib/messaging/system-templates";
+import { SYSTEM_TEMPLATES, renderSystemEmail } from "@/lib/messaging/system-templates";
 import { TemplatesTable, type TemplateRow } from "../_components/message-tables";
 
 export default async function TemplatesPage() {
@@ -15,8 +15,18 @@ export default async function TemplatesPage() {
 
   // Automatic messages first (with or without a saved row), then everything else.
   const rows: TemplateRow[] = [
-    ...SYSTEM_TEMPLATES.map((s): TemplateRow => {
+    ...(await Promise.all(SYSTEM_TEMPLATES.map(async (s): Promise<TemplateRow> => {
       const row = byName.get(s.name);
+      // Automatic emails go out in the branded shell; preview them that way, variables left visible.
+      const previewHtml =
+        row?.channel === "EMAIL"
+          ? (
+              await renderSystemEmail(
+                { subject: row.subject ?? undefined, body: row.body },
+                { vars: Object.fromEntries(s.variables.map((v) => [v, `{{${v}}}`])) },
+              )
+            ).body
+          : undefined;
       return {
         id: s.name,
         templateId: row?.id,
@@ -30,8 +40,9 @@ export default async function TemplatesPage() {
         type: "Automatic",
         status: row ? "Set up" : "Not set up",
         system: { variables: s.variables, required: s.required },
+        previewHtml,
       };
-    }),
+    }))),
     ...templates
       .filter((t) => !systemNames.has(t.name))
       .map((t): TemplateRow => ({

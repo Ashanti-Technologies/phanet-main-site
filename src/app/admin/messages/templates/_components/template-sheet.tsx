@@ -73,8 +73,11 @@ export function TemplateSheet({
                           <iframe
                             title={`${row.name} preview`}
                             sandbox=""
-                            srcDoc={`<!doctype html><meta charset="utf-8"><body style="margin:0;padding:16px;font:14px/1.5 system-ui,sans-serif;color:#111;background:#fff">${row.body}</body>`}
-                            className="h-72 w-full rounded-md border bg-white"
+                            srcDoc={
+                              row.previewHtml ??
+                              `<!doctype html><meta charset="utf-8"><body style="margin:0;padding:16px;font:14px/1.5 system-ui,sans-serif;color:#111;background:#fff">${row.body}</body>`
+                            }
+                            className="h-96 w-full rounded-md border bg-white"
                           />
                           <details className="text-xs">
                             <summary className="cursor-pointer text-muted-foreground">HTML source</summary>
