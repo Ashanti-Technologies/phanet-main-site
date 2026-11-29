@@ -159,7 +159,7 @@ export function EmailLayout({ preview, children }: { preview: string; children: 
 
 // ---------- Reusable building blocks ----------
 
-const headingStyle = {
+export const headingStyle = {
   margin: "0 0 14px",
   fontFamily: serifStack,
   color: BRAND.midnightGreen,
@@ -242,7 +242,7 @@ const calloutBase = {
   color: BRAND.ink,
 };
 
-const calloutVariants = {
+export const calloutVariants = {
   info: { ...calloutBase, backgroundColor: "#fff6d6", border: "1px solid #f8e3a0" },
   danger: { ...calloutBase, backgroundColor: "#fdeef1", border: "1px solid #f6c9d3" },
   success: { ...calloutBase, backgroundColor: "#e9f4ee", border: "1px solid #c6e2d1" },

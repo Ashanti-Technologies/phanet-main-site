@@ -1165,6 +1165,10 @@ model Event {
   allowOnline          Boolean                  @default(false)
   /// WhatsApp share text on the "you're registered" screen; null = DEFAULT_SHARE_MESSAGE.
   shareMessage         String?
+  /// "Finish your registration" wording for this event; null = the event_reminder_* templates
+  /// (src/lib/messaging/system-templates.ts). Email is the HTML body; the subject stays global.
+  reminderSms          String?
+  reminderEmail        String?
   /// Calendar reminders (minutes before start) in the .ics file; see src/lib/event-calendar.ts
   calendarReminders    Int[]                    @default([10080, 1440])
   paymentMode          EventPaymentMode         @default(FREE)

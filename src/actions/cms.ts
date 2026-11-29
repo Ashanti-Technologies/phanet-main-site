@@ -117,6 +117,8 @@ export async function saveEvent(
     registrationEnabled: data.registrationEnabled,
     allowOnline: data.allowOnline,
     shareMessage: storedShareMessage(data.shareMessage),
+    reminderSms: emptyToNull(data.reminderSms),
+    reminderEmail: emptyToNull(data.reminderEmail),
     calendarReminders: [...new Set(data.calendarReminders)].sort((a, b) => b - a),
     registrationClosesAt: data.registrationClosesAt ?? null,
     registrationFields: withEventDayOptions(data.registrationFields, data.date, data.endDate),

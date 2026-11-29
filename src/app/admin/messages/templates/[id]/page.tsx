@@ -6,6 +6,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/app/components/ui/card";
+import { systemTemplate } from "@/lib/messaging/system-templates";
 import { TemplateForm } from "../_components/template-form";
 
 export default async function EditTemplatePage({
@@ -16,10 +17,12 @@ export default async function EditTemplatePage({
   const { id } = await params;
   const tpl = await getTemplate(id);
   if (!tpl) notFound();
+  const s = systemTemplate(tpl.name);
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-semibold tracking-tight">{tpl.name}</h1>
+        <h1 className="text-3xl font-semibold tracking-tight">{s?.label ?? tpl.name}</h1>
+        {s && <p className="text-sm text-muted-foreground">{s.description}</p>}
       </div>
       <Card>
         <CardHeader>
@@ -34,6 +37,7 @@ export default async function EditTemplatePage({
               subject: tpl.subject ?? "",
               body: tpl.body,
             }}
+            system={s && { variables: s.variables, required: s.required }}
           />
         </CardContent>
       </Card>

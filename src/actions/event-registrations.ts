@@ -757,8 +757,8 @@ export async function sendRegistrationReminder(draftId: string): Promise<Result>
   if (draft.remindersSent >= maxReminders(draft.user.emailVerified)) {
     return fail("They've already had the maximum number of reminders.");
   }
-  const sent = await sendDraftReminder(draft.id, draft.remindersSent);
-  if (!sent) return fail("No reminder sent: they've booked, or registration has closed.");
+  const sent = await sendDraftReminder(draft.id, draft.remindersSent, session.user.id);
+  if (!sent) return fail("No reminder sent: they've booked, registration has closed, or the reminder wording isn't set up in Messages → Templates.");
   await logAudit({
     action: "event_registration.remind",
     subject: "EventRegistration",

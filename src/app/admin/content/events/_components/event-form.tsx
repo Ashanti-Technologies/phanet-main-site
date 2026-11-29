@@ -67,6 +67,8 @@ type EventFormProps = {
     registrationEnabled: boolean;
     allowOnline: boolean;
     shareMessage: string | null;
+    reminderSms: string | null;
+    reminderEmail: string | null;
     calendarReminders: number[];
     registrationClosesAt: Date | string | null;
     registrationFields: unknown;
@@ -242,6 +244,8 @@ export function EventForm({ event: initialEvent, otherForms, funds }: EventFormP
         registrationEnabled,
         allowOnline,
         shareMessage: String(formData.get("shareMessage") || ""),
+        reminderSms: String(formData.get("reminderSms") || ""),
+        reminderEmail: String(formData.get("reminderEmail") || ""),
         calendarReminders: reminders,
         registrationClosesAt: formData.get("registrationClosesAt")
           ? new Date(String(formData.get("registrationClosesAt"))).toISOString()
@@ -508,6 +512,39 @@ export function EventForm({ event: initialEvent, otherForms, funds }: EventFormP
                       back to the default.
                     </p>
                   </div>
+                  <fieldset className="space-y-3">
+                    <legend className="text-sm font-medium">&ldquo;Finish your registration&rdquo; reminder</legend>
+                    <p className="text-xs text-muted-foreground">
+                      Sent to people who started registering but didn&apos;t finish. Leave a box empty to use the
+                      wording in{" "}
+                      <a href="/admin/messages/templates" className="underline" target="_blank">
+                        Messages → Templates
+                      </a>
+                      . Placeholders: {"{{firstName}}, {{eventTitle}}, {{link}}, {{closesOn}}"}.
+                    </p>
+                    <div className="space-y-2">
+                      <Label htmlFor="reminderSms">SMS for this event</Label>
+                      <Textarea
+                        id="reminderSms"
+                        name="reminderSms"
+                        rows={3}
+                        maxLength={1000}
+                        defaultValue={initialEvent?.reminderSms ?? ""}
+                        placeholder="Hi {{firstName}}, your {{eventTitle}} registration isn't finished yet…"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="reminderEmail">Email for this event (HTML)</Label>
+                      <Textarea
+                        id="reminderEmail"
+                        name="reminderEmail"
+                        rows={5}
+                        className="font-mono text-sm"
+                        defaultValue={initialEvent?.reminderEmail ?? ""}
+                        placeholder="<p>Hi {{firstName}},</p>…"
+                      />
+                    </div>
+                  </fieldset>
                   <RegistrationFormBuilder
                     value={registrationFields}
                     onChange={setRegistrationFields}

@@ -7,6 +7,7 @@ import { requirePermission } from "@/lib/auth-guard";
 import { getMessagingService } from "@/lib/messaging";
 import { renderTemplate } from "@/lib/messaging/utils";
 import { logAudit } from "@/lib/audit";
+import { systemTemplateProblem } from "@/lib/messaging/system-templates";
 import {
   batchCreateSchema,
   templateCreateSchema,
@@ -32,6 +33,8 @@ export async function getTemplate(id: string) {
 export async function createTemplate(input: TemplateCreateInput) {
   const session = await requirePermission("create", "MessageTemplate");
   const data = templateCreateSchema.parse(input);
+  const problem = systemTemplateProblem(null, data);
+  if (problem) throw new Error(problem);
   const tpl = await prisma.messageTemplate.create({
     data: {
       name: data.name,
@@ -54,6 +57,9 @@ export async function createTemplate(input: TemplateCreateInput) {
 export async function updateTemplate(input: TemplateUpdateInput) {
   const session = await requirePermission("update", "MessageTemplate");
   const data = templateUpdateSchema.parse(input);
+  const saved = await prisma.messageTemplate.findUnique({ where: { id: data.id }, select: { name: true } });
+  const problem = systemTemplateProblem(saved?.name ?? null, data);
+  if (problem) throw new Error(problem);
   const tpl = await prisma.messageTemplate.update({
     where: { id: data.id },
     data: {
@@ -77,6 +83,9 @@ export async function updateTemplate(input: TemplateUpdateInput) {
 
 export async function deleteTemplate(id: string) {
   const session = await requirePermission("delete", "MessageTemplate");
+  const saved = await prisma.messageTemplate.findUnique({ where: { id }, select: { name: true } });
+  const problem = systemTemplateProblem(saved?.name ?? null, null);
+  if (problem) throw new Error(problem);
   await prisma.messageTemplate.delete({ where: { id } });
   await logAudit({
     action: "messageTemplate.delete",

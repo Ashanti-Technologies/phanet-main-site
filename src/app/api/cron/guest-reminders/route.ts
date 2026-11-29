@@ -1,10 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/database";
 import { log } from "@/lib/logger";
-import { getMessagingService } from "@/lib/messaging";
-import { renderEmail } from "@/lib/email-templates/render";
-import { BrandedTextEmail } from "@/lib/email-templates/BrandedTextEmail";
-import { escapeHtml } from "@/lib/rich-text";
+import { getMessagingService, renderTemplate } from "@/lib/messaging";
+import { loadSystemTemplate, logAutoSend, renderSystemEmail } from "@/lib/messaging/system-templates";
 import { YOUTUBE_LIVE_URL } from "@/lib/youtube";
 
 export const runtime = "nodejs";
@@ -29,11 +27,19 @@ export async function GET(req: Request) {
     select: {
       id: true,
       plannedFor: true,
-      member: { select: { fullName: true, email: true, phone: true, notifyByEmail: true, notifyBySms: true } },
+      member: { select: { id: true, fullName: true, email: true, phone: true, notifyByEmail: true, notifyBySms: true } },
     },
     // ponytail: 300 per run, sent one by one; batch if Sunday sign-ups outgrow it.
     take: 300,
   });
+
+  // Wording lives in /admin/messages/templates (src/lib/messaging/system-templates.ts).
+  const [email, sms] = await Promise.all([
+    loadSystemTemplate("guest_reminder_email"),
+    loadSystemTemplate("guest_reminder_sms"),
+  ]);
+  // Don't mark anyone reminded when there's nothing to send them.
+  if (!email && !sms) return NextResponse.json({ ok: true, due: due.length, sent: 0, reason: "templates missing" });
 
   let sent = 0;
   for (const g of due) {
@@ -45,33 +51,38 @@ export async function GET(req: Request) {
 
     const first = g.member.fullName.trim().split(/\s+/)[0] || "there";
     const time = g.plannedFor.toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+    const vars = { firstName: first, time, link: YOUTUBE_LIVE_URL };
     try {
-      if (g.member.email && g.member.notifyByEmail) {
-        const { html, text } = await renderEmail(
-          BrandedTextEmail({
-            preview: `Elim Hour starts tonight at ${time} GMT`,
-            htmlBody: `
-              <p>Hi ${escapeHtml(first)},</p>
-              <p>We're so glad you're joining us. <strong>Elim Hour starts tonight at ${time} GMT</strong>
-              and runs for about 90 minutes: worship, a message from the Word, and intercession together.</p>
-              <p><a href="${YOUTUBE_LIVE_URL}">Watch live on YouTube</a> (no account needed).</p>
-              <p>See you there,<br/>The PHANET family</p>`,
-          }),
-        );
-        const res = await getMessagingService("EMAIL").send({
-          to: g.member.email,
-          subject: "See you at Elim Hour tonight",
-          body: html,
-          text,
-        });
+      if (email && g.member.email && g.member.notifyByEmail) {
+        const msg = await renderSystemEmail(email, { vars });
+        const res = await getMessagingService("EMAIL").send({ to: g.member.email, ...msg });
         if (!res.ok) log.error("guests", "reminder email failed", { guestId: g.id, err: res.error });
+        await logAutoSend({
+          template: "guest_reminder_email",
+          batchName: "First-visit guest reminder",
+          channel: "EMAIL",
+          subject: email.subject,
+          body: email.body,
+          recipient: g.member.email,
+          memberId: g.member.id,
+          res,
+        });
       }
-      if (g.member.phone && g.member.notifyBySms) {
+      if (sms && g.member.phone && g.member.notifyBySms) {
         const res = await getMessagingService("SMS").send({
           to: g.member.phone,
-          body: `Hi ${first}, Elim Hour starts tonight at ${time} GMT. Watch live on YouTube: ${YOUTUBE_LIVE_URL} - We're glad you're joining us! PHANET`,
+          body: renderTemplate(sms.body, vars),
         });
         if (!res.ok) log.error("guests", "reminder sms failed", { guestId: g.id, err: res.error });
+        await logAutoSend({
+          template: "guest_reminder_sms",
+          batchName: "First-visit guest reminder",
+          channel: "SMS",
+          body: sms.body,
+          recipient: g.member.phone,
+          memberId: g.member.id,
+          res,
+        });
       }
       sent++;
     } catch (err) {

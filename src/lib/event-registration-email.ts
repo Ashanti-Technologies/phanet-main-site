@@ -1,8 +1,7 @@
 import { log } from "./logger";
 import { prisma } from "@/lib/database";
 import { getMessagingService } from "@/lib/messaging";
-import { renderEmail } from "@/lib/email-templates/render";
-import { BrandedTextEmail } from "@/lib/email-templates/BrandedTextEmail";
+import { loadSystemTemplate, logAutoSend, renderSystemEmail } from "@/lib/messaging/system-templates";
 import { escapeHtml } from "@/lib/rich-text";
 import { registerEmailUrl } from "@/lib/event-subdomain";
 import { buildEventIcs, googleCalendarUrl, icsUrl } from "@/lib/event-calendar";
@@ -29,7 +28,8 @@ export async function sendRegistrationConfirmation({
       select: {
         amountDue: true,
         amountPaid: true,
-        registrant: { select: { email: true } },
+        registrantId: true,
+        registrant: { select: { email: true, fullName: true } },
         event: {
           select: {
             id: true,
@@ -54,6 +54,9 @@ export async function sendRegistrationConfirmation({
     const recipient = to ?? reg?.registrant.email;
     if (!reg || !recipient) return;
     const { event } = reg;
+    // Wording lives in /admin/messages/templates (src/lib/messaging/system-templates.ts).
+    const tpl = await loadSystemTemplate("event_registration_confirmation");
+    if (!tpl) return;
 
     const charges = chargesFees(event.paymentMode) && pesewas(reg.amountDue) > 0;
     const people = reg.attendees
@@ -85,27 +88,29 @@ export async function sendRegistrationConfirmation({
       year: "numeric",
       timeZone: "UTC",
     });
-    const htmlBody = `
-      <p>${updated ? "Your registration has been updated" : "You're registered"} for <strong>${escapeHtml(event.title)}</strong>.</p>
-      <p>${escapeHtml(date)} · ${escapeHtml(event.time)}<br>${escapeHtml(event.location)}</p>
-      <p><strong>On this booking:</strong></p>
-      <ul>${people}</ul>
-      ${streams}
-      ${fees}
-      <p><strong>Add it to your calendar:</strong><br>
-      <a href="${escapeHtml(googleCalendarUrl(event))}">Google Calendar</a> ·
+    const msg = await renderSystemEmail(tpl, {
+      vars: {
+        firstName: reg.registrant.fullName.trim().split(/\s+/)[0] ?? "",
+        status: updated ? "Registration updated" : "You're registered",
+        eventTitle: event.title,
+        date,
+        time: event.time,
+        location: event.location,
+        link: url,
+      },
+      // Built from the booking (already escaped).
+      html: {
+        people: `<ul>${people}</ul>`,
+        streams,
+        fees,
+        calendarLinks: `<a href="${escapeHtml(googleCalendarUrl(event))}">Google Calendar</a> ·
       <a href="${escapeHtml(icsUrl(event))}">Apple / Outlook (.ics)</a><br>
-      The .ics file is also attached${event.calendarReminders.length ? " and includes reminders" : ""}.</p>
-      <p>You can view or change your registration until registration closes:<br>
-      <a href="${escapeHtml(url)}">${escapeHtml(url)}</a></p>`;
-    const { html, text } = await renderEmail(
-      BrandedTextEmail({ preview: `Registration confirmed: ${event.title}`, htmlBody }),
-    );
+      The .ics file is also attached${event.calendarReminders.length ? " and includes reminders" : ""}.`,
+      },
+    });
     const result = await getMessagingService("EMAIL").send({
       to: recipient,
-      subject: `${updated ? "Registration updated" : "You're registered"}: ${event.title}`,
-      body: html,
-      text,
+      ...msg,
       attachments: [
         {
           filename: `${event.slug}.ics`,
@@ -115,6 +120,16 @@ export async function sendRegistrationConfirmation({
       ],
     });
     if (!result.ok) log.error("event-registration", "email failed", { err: result.error });
+    await logAutoSend({
+      template: "event_registration_confirmation",
+      batchName: `Registration confirmation — ${event.title}`,
+      channel: "EMAIL",
+      subject: tpl.subject,
+      body: tpl.body,
+      recipient,
+      memberId: reg.registrantId,
+      res: result,
+    });
   } catch (err) {
     // Never fail a saved registration because the email didn't go out.
     log.error("event-registration", "email failed", { err });

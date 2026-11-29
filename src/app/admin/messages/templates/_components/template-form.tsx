@@ -29,7 +29,19 @@ export type TemplateFormValues = {
   body: string;
 };
 
-export function TemplateForm({ initial }: { initial: TemplateFormValues }) {
+/** Set for automatic messages (src/lib/messaging/system-templates.ts): the name must stay as-is. */
+type SystemInfo = { variables: string[]; required: boolean };
+
+export function TemplateForm({
+  initial,
+  system,
+  onDone,
+}: {
+  initial: TemplateFormValues;
+  system?: SystemInfo;
+  /** Called after save/delete/cancel instead of navigating (used inside the sheet). */
+  onDone?: () => void;
+}) {
   const router = useRouter();
   const [values, setValues] = useState(initial);
   const [error, setError] = useState<string | null>(null);
@@ -59,8 +71,9 @@ export function TemplateForm({ initial }: { initial: TemplateFormValues }) {
         } else {
           await createTemplate(payload as never);
         }
-        router.push("/admin/messages/templates");
         router.refresh();
+        if (onDone) onDone();
+        else router.push("/admin/messages/templates");
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to save");
       }
@@ -70,8 +83,9 @@ export function TemplateForm({ initial }: { initial: TemplateFormValues }) {
   async function handleDelete() {
     if (!values.id) return;
     await deleteTemplate(values.id);
-    router.push("/admin/messages/templates");
     router.refresh();
+    if (onDone) onDone();
+    else router.push("/admin/messages/templates");
   }
 
   return (
@@ -82,6 +96,7 @@ export function TemplateForm({ initial }: { initial: TemplateFormValues }) {
           <Input
             value={values.name}
             onChange={(e) => set("name", e.target.value)}
+            readOnly={!!system}
             required
           />
         </div>
@@ -90,6 +105,7 @@ export function TemplateForm({ initial }: { initial: TemplateFormValues }) {
           <Select
             value={values.channel}
             onValueChange={(v) => set("channel", v as "EMAIL" | "SMS")}
+            disabled={system?.required}
           >
             <SelectTrigger>
               <SelectValue />
@@ -115,8 +131,8 @@ export function TemplateForm({ initial }: { initial: TemplateFormValues }) {
 
       <div className="space-y-1.5">
         <Label className="text-xs">
-          Body * — supports {"{{firstName}}"}, {"{{fullName}}"},{" "}
-          {"{{unitName}}"}
+          Body * — supports{" "}
+          {(system?.variables ?? ["firstName", "fullName", "unitName"]).map((v) => `{{${v}}}`).join(", ")}
         </Label>
         <Textarea
           value={values.body}
@@ -143,7 +159,8 @@ export function TemplateForm({ initial }: { initial: TemplateFormValues }) {
       )}
 
       <div className="flex justify-between gap-2 border-t pt-4">
-        {values.id ? (
+        {/* Required automatic messages can't be deleted (the site would stop sending them). */}
+        {values.id && !system?.required ? (
           <ConfirmDelete
             trigger={
               <Button
@@ -156,7 +173,7 @@ export function TemplateForm({ initial }: { initial: TemplateFormValues }) {
                 Delete
               </Button>
             }
-            title="Delete this template?"
+            title={system ? "Stop sending this automatic message?" : "Delete this template?"}
             confirmLabel="Delete template"
             onConfirm={handleDelete}
           />
@@ -167,7 +184,7 @@ export function TemplateForm({ initial }: { initial: TemplateFormValues }) {
           <Button
             type="button"
             variant="outline"
-            onClick={() => router.back()}
+            onClick={() => (onDone ? onDone() : router.back())}
             disabled={pending}
           >
             Cancel

@@ -1,10 +1,8 @@
 import { log } from "./logger";
 import { prisma } from "@/lib/database";
 import type { RegistrationStep } from "@/app/generated/prisma/client";
-import { getMessagingService } from "@/lib/messaging";
-import { renderEmail } from "@/lib/email-templates/render";
-import { BrandedTextEmail } from "@/lib/email-templates/BrandedTextEmail";
-import { escapeHtml } from "@/lib/rich-text";
+import { getMessagingService, renderTemplate } from "@/lib/messaging";
+import { loadSystemTemplate, logAutoSend, renderSystemEmail } from "@/lib/messaging/system-templates";
 import { registerEmailUrl } from "@/lib/event-subdomain";
 import { isRegistrationOpen } from "@/lib/event-registration";
 
@@ -85,8 +83,9 @@ export type DraftRow = RegistrationProgress["inProgress"][number];
  * Email (and SMS when we have a phone) one "finish your registration" nudge.
  * Claims the reminder first (remindersSent must still be `expectedSent`) so
  * overlapping runs never send twice. Returns false when nothing was sent.
+ * Each send is logged under Messages → Batches (`actorId` = admin who clicked "send", else the cron).
  */
-export async function sendDraftReminder(draftId: string, expectedSent: number): Promise<boolean> {
+export async function sendDraftReminder(draftId: string, expectedSent: number, actorId?: string): Promise<boolean> {
   const draft = await prisma.eventRegistrationDraft.findUnique({
     where: { id: draftId },
     select: {
@@ -103,6 +102,8 @@ export async function sendDraftReminder(draftId: string, expectedSent: number): 
           registrationEnabled: true,
           registrationClosesAt: true,
           date: true,
+          reminderSms: true,
+          reminderEmail: true,
         },
       },
     },
@@ -117,15 +118,22 @@ export async function sendDraftReminder(draftId: string, expectedSent: number): 
     if (onBooking) return false;
   }
 
+  const { event, user } = draft;
+  const data = (draft.data ?? {}) as { self?: { phone?: unknown } };
+  const phone = user.member?.phone || (typeof data.self?.phone === "string" ? data.self.phone.trim() : "");
+
+  // Wording: the event's own (event form) else /admin/messages/templates (src/lib/messaging/system-templates.ts).
+  // Loaded before claiming so a missing template doesn't use up one of their reminders.
+  const email = await loadSystemTemplate("event_reminder_email");
+  const smsBody = phone ? event.reminderSms || (await loadSystemTemplate("event_reminder_sms"))?.body : undefined;
+  if (!email && !smsBody) return false;
+
   const { count } = await prisma.eventRegistrationDraft.updateMany({
     where: { id: draftId, remindersSent: expectedSent, completedAt: null },
     data: { remindersSent: { increment: 1 }, lastRemindedAt: new Date() },
   });
   if (count === 0) return false;
 
-  const { event, user } = draft;
-  const data = (draft.data ?? {}) as { self?: { phone?: unknown } };
-  const phone = user.member?.phone || (typeof data.self?.phone === "string" ? data.self.phone.trim() : "");
   // Directory name over the Google profile name (e.g. "Alberta_Bertie Phanet").
   const first = (user.member?.fullName || user.name).trim().split(/\s+/)[0] || "there";
   const url = registerEmailUrl(event.slug);
@@ -136,29 +144,35 @@ export async function sendDraftReminder(draftId: string, expectedSent: number): 
     timeZone: "Africa/Accra",
   });
 
+  const vars = { firstName: first, eventTitle: event.title, link: url, closesOn: closes };
+  const logged = { memberId: user.member?.id, actorId, batchName: `Registration reminder — ${event.title}` };
   try {
-    const htmlBody = `
-      <p>Hi ${escapeHtml(first)},</p>
-      <p>You started registering for <strong>${escapeHtml(event.title)}</strong> but haven't finished yet.
-      Everything you filled in is saved, so it only takes a minute to complete.</p>
-      <p><a href="${escapeHtml(url)}">Finish my registration</a></p>
-      <p>Registration closes on ${escapeHtml(closes)}.</p>`;
-    const { html, text } = await renderEmail(
-      BrandedTextEmail({ preview: `Finish registering for ${event.title}`, htmlBody }),
-    );
-    const res = await getMessagingService("EMAIL").send({
-      to: user.email,
-      subject: `Finish your registration: ${event.title}`,
-      body: html,
-      text,
-    });
-    if (!res.ok) log.error("registration-drafts", "reminder email failed", { draftId, err: res.error });
-    if (phone) {
-      const sms = await getMessagingService("SMS").send({
-        to: phone,
-        body: `Hi ${first}, your ${event.title} registration isn't finished yet. Your answers are saved: ${url}`,
+    if (email) {
+      const emailBody = event.reminderEmail || email.body;
+      const msg = await renderSystemEmail({ subject: email.subject, body: emailBody }, { vars });
+      const res = await getMessagingService("EMAIL").send({ to: user.email, ...msg });
+      if (!res.ok) log.error("registration-drafts", "reminder email failed", { draftId, err: res.error });
+      await logAutoSend({
+        ...logged,
+        template: "event_reminder_email",
+        channel: "EMAIL",
+        subject: email.subject,
+        body: emailBody,
+        recipient: user.email,
+        res,
       });
+    }
+    if (smsBody) {
+      const sms = await getMessagingService("SMS").send({ to: phone, body: renderTemplate(smsBody, vars) });
       if (!sms.ok) log.error("registration-drafts", "reminder sms failed", { draftId, err: sms.error });
+      await logAutoSend({
+        ...logged,
+        template: "event_reminder_sms",
+        channel: "SMS",
+        body: smsBody,
+        recipient: phone,
+        res: sms,
+      });
     }
   } catch (err) {
     log.error("registration-drafts", "reminder failed", { draftId, err });

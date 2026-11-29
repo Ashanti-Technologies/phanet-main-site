@@ -5,10 +5,47 @@ import {
   Card,
   CardContent,
 } from "@/app/components/ui/card";
-import { TemplatesTable } from "../_components/message-tables";
+import { SYSTEM_TEMPLATES } from "@/lib/messaging/system-templates";
+import { TemplatesTable, type TemplateRow } from "../_components/message-tables";
 
 export default async function TemplatesPage() {
   const templates = await listTemplates();
+  const byName = new Map(templates.map((t) => [t.name, t]));
+  const systemNames = new Set(SYSTEM_TEMPLATES.map((s) => s.name));
+
+  // Automatic messages first (with or without a saved row), then everything else.
+  const rows: TemplateRow[] = [
+    ...SYSTEM_TEMPLATES.map((s): TemplateRow => {
+      const row = byName.get(s.name);
+      return {
+        id: s.name,
+        templateId: row?.id,
+        name: s.label,
+        systemName: s.name,
+        description: s.description,
+        channel: row?.channel ?? s.channel,
+        subject: row?.subject ?? "",
+        body: row?.body ?? "",
+        variables: s.variables,
+        type: "Automatic",
+        status: row ? "Set up" : "Not set up",
+        system: { variables: s.variables, required: s.required },
+      };
+    }),
+    ...templates
+      .filter((t) => !systemNames.has(t.name))
+      .map((t): TemplateRow => ({
+        id: t.id,
+        templateId: t.id,
+        name: t.name,
+        channel: t.channel,
+        subject: t.subject ?? "",
+        body: t.body,
+        variables: t.variables,
+        type: "Custom",
+      })),
+  ];
+
   return (
     <div className="space-y-6">
       <div className="flex items-start justify-between">
@@ -19,7 +56,9 @@ export default async function TemplatesPage() {
             <code className="text-xs bg-muted px-1 py-0.5 rounded">
               {"{{firstName}}"}
             </code>{" "}
-            and similar variables for per-recipient substitution.
+            and similar variables for per-recipient substitution.{" "}
+            <strong className="font-medium">Automatic</strong> ones are sent by the site on its own; edit their
+            wording here.
           </p>
         </div>
         <Button asChild size="sm">
@@ -29,7 +68,7 @@ export default async function TemplatesPage() {
 
       <Card>
         <CardContent>
-          <TemplatesTable templates={templates} />
+          <TemplatesTable templates={rows} />
         </CardContent>
       </Card>
     </div>

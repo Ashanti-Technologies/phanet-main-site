@@ -55,6 +55,10 @@ Default currency is **GHS** (Paystack is the primary provider for Ghana).
 
 The system prompt in `src/app/api/chat/route.ts` plus the knowledge base in `src/lib/knowledge-base.ts` enforce a strict topical scope (PHANET + Christian faith only) and explicit jailbreak resistance. **Do not weaken these guardrails** when editing the prompt — the refusal language is intentional.
 
+### Automatic messages
+
+Never hardcode the wording of a message the site sends on its own (reminders, crons). Add it to `SYSTEM_TEMPLATES` in `src/lib/messaging/system-templates.ts`, seed its wording with a migration (see `20261129170000_automatic_message_templates`), read it with `loadSystemTemplate` (skip sending when it returns null), render emails with `renderSystemEmail` (code-built pieces like booking lists or detail tables go in `html`/`blocks`, placed by `{{name}}`), and log sends with `logAutoSend`. Self-check: `pnpm tsx scripts/system-templates-check.ts`. Sign-in, verification-code and invite emails stay in code on purpose.
+
 ### Styling
 
 Tailwind v4 via `@tailwindcss/postcss` — there is no `tailwind.config`; tokens live in `src/app/globals.css`.
