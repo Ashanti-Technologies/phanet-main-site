@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   MessageSquare,
   Settings,
+  SlidersHorizontal,
   Users,
   UsersRound,
   Tag as TagIcon,
@@ -71,7 +72,8 @@ export type NavIconName =
   | "budgets"
   | "statements"
   | "monthly"
-  | "integrations";
+  | "integrations"
+  | "general";
 
 const icons: Record<NavIconName, LucideIcon> = {
   dashboard: LayoutDashboard,
@@ -106,6 +108,7 @@ const icons: Record<NavIconName, LucideIcon> = {
   statements: ScrollText,
   monthly: Repeat,
   integrations: Plug,
+  general: SlidersHorizontal,
 };
 
 type Props = {

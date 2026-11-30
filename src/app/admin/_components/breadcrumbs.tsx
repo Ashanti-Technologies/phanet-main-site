@@ -24,6 +24,7 @@ const LABELS: Record<string, string> = {
   users: "Users",
   settings: "Settings",
   "church-units": "Church units",
+  whatsapp: "WhatsApp links",
   new: "New",
   commitments: "Commitments",
   login: "Sign in",

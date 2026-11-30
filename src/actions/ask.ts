@@ -20,7 +20,7 @@ export async function unlinkWhatsApp() {
   if (!linked) return;
   await prisma.whatsAppContact.update({ where: { waId: linked.waId }, data: { userId: null, linkedAt: null } });
   await endAskSession(linked.waId);
-  revalidatePath("/admin/ask");
+  revalidatePath("/admin/settings");
 }
 
 /** Super Admins: cut off another admin's WhatsApp access to Ask. */
@@ -32,5 +32,5 @@ export async function revokeWhatsAppLink(waId: string) {
   await prisma.whatsAppContact.update({ where: { waId }, data: { userId: null, linkedAt: null } });
   await endAskSession(waId);
   await logAudit({ action: "whatsapp_link.revoke", subject: "User", subjectId: contact.userId });
-  revalidatePath("/admin/ask");
+  revalidatePath("/admin/users/whatsapp");
 }

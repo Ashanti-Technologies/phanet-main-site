@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { MessageCircle } from "lucide-react";
-import { revokeWhatsAppLink, startWhatsAppLink, unlinkWhatsApp } from "@/actions/ask";
+import { startWhatsAppLink, unlinkWhatsApp } from "@/actions/ask";
 import { Button, buttonVariants } from "@/app/components/ui/button";
 
 type Linked = { number: string; expires: string };
@@ -68,39 +68,3 @@ export function WhatsAppLink({
   );
 }
 
-/** Super Admins: every linked number, with revoke. */
-export function LinkedNumbers({
-  links,
-  previewing,
-}: {
-  links: { waId: string; number: string; name: string; expires: string }[];
-  previewing: boolean;
-}) {
-  const [pending, start] = useTransition();
-  if (links.length === 0) return null;
-
-  return (
-    <div className="rounded-xl border border-border bg-card p-4">
-      <p className="mb-3 text-sm font-medium">Admins using Ask on WhatsApp</p>
-      <ul className="divide-y divide-border text-sm">
-        {links.map((l) => (
-          <li key={l.waId} className="flex items-center justify-between gap-3 py-2">
-            <span>
-              {l.name} <span className="text-muted-foreground">· {l.number} · until {l.expires}</span>
-            </span>
-            {!previewing && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={pending}
-                onClick={() => start(() => revokeWhatsAppLink(l.waId))}
-              >
-                Revoke
-              </Button>
-            )}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}

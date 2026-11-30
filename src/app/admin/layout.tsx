@@ -138,12 +138,8 @@ const navigation: NavGroup[] = [
   {
     label: "Settings",
     items: [
+      { name: "General", href: "/admin/settings", icon: "general", exact: true },
       { name: "Admin access", href: "/admin/users", icon: "users" },
-      {
-        name: "Two-factor",
-        href: "/auth/two-factor-setup",
-        icon: "users",
-      },
       {
         name: "Church units",
         href: "/admin/settings/church-units",

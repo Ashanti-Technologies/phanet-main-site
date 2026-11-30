@@ -213,6 +213,13 @@ export function CommandPalette({ allowed }: { allowed: string[] }) {
           keywords: ["members", "people"],
         },
         {
+          label: "Settings",
+          icon: <Settings className="h-4 w-4" />,
+          href: "/admin/settings",
+          onSelect: go("/admin/settings"),
+          keywords: ["preferences", "ask bar", "whatsapp", "two-factor", "2fa"],
+        },
+        {
           label: "Church units",
           icon: <Settings className="h-4 w-4" />,
           href: "/admin/settings/church-units",
