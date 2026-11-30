@@ -206,12 +206,23 @@ Format: short and direct. Lead with the answer. Plain sentences and "-" lists on
   }`;
 }
 
-/** Answer one admin question. Never throws. */
-export async function askAdmin(
+/** What the web streams to the browser, one JSON object per line. */
+export type AskEvent =
+  | { type: "step"; label: string }
+  | { type: "text"; text: string }
+  /** Text sent so far was a preamble before tool calls: drop it. */
+  | { type: "reset" }
+  | { type: "done"; sources: string[] }
+  | { type: "error"; message: string };
+
+type StreamedCall = { id: string; name: string; args: string };
+
+/** Answer one admin question as it happens. Never throws. */
+export async function* askAdminStream(
   ctx: AbilityContext,
   history: AskTurn[],
   channel: "web" | "whatsapp",
-): Promise<AskResult> {
+): AsyncGenerator<AskEvent> {
   const tools = toolsFor(ctx);
   const defs: ChatCompletionTool[] = tools.map((t) => ({
     type: "function",
@@ -225,39 +236,79 @@ export async function askAdmin(
 
   try {
     const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+    yield { type: "step", label: "Reading your question" };
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-      const res = await groq.chat.completions.create({
+      const stream = await groq.chat.completions.create({
         model: "openai/gpt-oss-120b",
         max_tokens: 2000,
         temperature: 0.2,
         messages,
+        stream: true,
         // Last round: no tools, so the model has to answer in words.
         ...(round < MAX_TOOL_ROUNDS && defs.length > 0 && { tools: defs }),
       });
-      const msg = res.choices[0]?.message;
-      if (!msg?.tool_calls?.length) {
-        if (!msg?.content?.trim()) {
-          log.warn("ask", "empty answer", { round, finish: res.choices[0]?.finish_reason, usage: res.usage });
+      let content = "";
+      let finish: string | null | undefined;
+      const calls: StreamedCall[] = [];
+      for await (const chunk of stream) {
+        const choice = chunk.choices[0];
+        finish = choice?.finish_reason ?? finish;
+        const delta = choice?.delta;
+        if (delta?.content) {
+          if (!content) yield { type: "step", label: "Writing the answer" };
+          content += delta.content;
+          yield { type: "text", text: delta.content };
         }
-        const answer = msg?.content?.trim() || FALLBACK;
-        return { answer: channel === "web" ? plain(answer) : answer, sources: [...sources] };
+        // Tool calls arrive in pieces, keyed by index.
+        for (const piece of delta?.tool_calls ?? []) {
+          const call = (calls[piece.index] ??= { id: "", name: "", args: "" });
+          if (piece.id) call.id = piece.id;
+          if (piece.function?.name) call.name += piece.function.name;
+          if (piece.function?.arguments) call.args += piece.function.arguments;
+        }
       }
-      messages.push({ role: "assistant", content: msg.content ?? "", tool_calls: msg.tool_calls });
-      for (const call of msg.tool_calls) {
-        const tool = tools.find((t) => t.name === call.function.name);
-        if (tool) sources.add(tool.label);
-        messages.push({ role: "tool", tool_call_id: call.id, content: await runTool(ctx, tool, call.function.arguments) });
+
+      if (calls.length === 0) {
+        if (!content.trim()) {
+          log.warn("ask", "empty answer", { round, finish });
+          yield { type: "text", text: FALLBACK };
+        }
+        yield { type: "done", sources: [...sources] };
+        return;
       }
+      if (content) yield { type: "reset" };
+      messages.push({
+        role: "assistant",
+        content,
+        tool_calls: calls.map((c) => ({ id: c.id, type: "function" as const, function: { name: c.name, arguments: c.args } })),
+      });
+      for (const call of calls) {
+        const tool = tools.find((t) => t.name === call.name);
+        if (tool) {
+          sources.add(tool.label);
+          yield { type: "step", label: `Looking at ${tool.label.toLowerCase()}` };
+        }
+        messages.push({ role: "tool", tool_call_id: call.id, content: await runTool(ctx, tool, call.args) });
+      }
+      yield { type: "step", label: "Working out the answer" };
     }
   } catch (err) {
     log.error("ask", "admin question failed", { userId: ctx.userId, channel, err });
   }
-  return { answer: FALLBACK, sources: [...sources] };
+  yield { type: "error", message: FALLBACK };
 }
 
-/** The web shows plain text: drop markdown the model slips in. */
-const plain = (s: string) =>
-  s.replace(/\*\*(.+?)\*\*/g, "$1").replace(/`([^`]+)`/g, "$1").replace(/^#{1,6}\s+/gm, "");
+/** The whole answer at once (WhatsApp). Never throws. */
+export async function askAdmin(ctx: AbilityContext, history: AskTurn[], channel: "web" | "whatsapp"): Promise<AskResult> {
+  let answer = "";
+  for await (const ev of askAdminStream(ctx, history, channel)) {
+    if (ev.type === "text") answer += ev.text;
+    else if (ev.type === "reset") answer = "";
+    else if (ev.type === "done") return { answer: answer.trim() || FALLBACK, sources: ev.sources };
+    else if (ev.type === "error") return { answer: ev.message, sources: [] };
+  }
+  return { answer: FALLBACK, sources: [] };
+}
 
 async function runTool(ctx: AbilityContext, tool: AskTool | undefined, rawArgs: string): Promise<string> {
   if (!tool) return JSON.stringify({ error: "No such tool." });
