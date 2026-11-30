@@ -30,8 +30,8 @@ export function WhatsAppLink({
           <p className="font-medium">Ask on WhatsApp</p>
           {linked ? (
             <p className="text-muted-foreground">
-              Linked to {linked.number} until {linked.expires}. Start a message with <code>/ask</code> to look things up.
-              Answers aren&apos;t kept in the chat log.
+              Linked to {linked.number} until {linked.expires}. Start with <code>/ask</code>; follow-ups for the next 15 minutes
+              don&apos;t need it, and <code>/done</code> goes back to Elim. Answers aren&apos;t kept in the chat log.
             </p>
           ) : code ? (
             <p className="text-muted-foreground">

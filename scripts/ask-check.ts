@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { toolsFor } from "@/lib/admin-ask";
 import { analyze, weekOf, type Fact } from "@/lib/ask-analytics";
-import { ASK_PATTERN, LINK_DAYS, LINK_PATTERN, linkExpiresAt } from "@/lib/whatsapp-admin";
+import { ASK_PATTERN, DONE_PATTERN, LINK_DAYS, LINK_PATTERN, linkExpiresAt } from "@/lib/whatsapp-admin";
 import { ALL } from "@/lib/rbac";
 
 const names = (permissions: string[], unitId: string | null = null) =>
@@ -27,6 +27,7 @@ assert.deepEqual(names(["services.view"]), ["service_attendance"]);
 assert.ok(ASK_PATTERN.test("/ask how many?") && ASK_PATTERN.test("/ASK x"));
 assert.ok(!ASK_PATTERN.test("ask the pastor") && !ASK_PATTERN.test("/asking"));
 assert.ok(LINK_PATTERN.test("link ABCD2345") && !LINK_PATTERN.test("link me to the camp"));
+assert.ok(DONE_PATTERN.test("/done") && DONE_PATTERN.test("/Elim") && !DONE_PATTERN.test("done") && !DONE_PATTERN.test("/done with that"));
 
 // analyze(): filters, multi-valued dims, cross-tabs, sums, lists
 const facts: Fact[] = [

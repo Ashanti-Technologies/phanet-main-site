@@ -6,7 +6,15 @@ import { log } from "@/lib/logger";
 import { sendWhatsAppText, showTyping, toWhatsAppFormatting } from "@/lib/messaging/providers/whatsapp";
 import { setWhatsAppConsent } from "@/lib/whatsapp-consent";
 import { ELIM_TOOLS, runElimTool, type ToolContext } from "@/lib/whatsapp-tools";
-import { ADMIN_ANSWER_PLACEHOLDER, ASK_PATTERN, LINK_PATTERN, askFromWhatsApp, linkFromWhatsApp } from "@/lib/whatsapp-admin";
+import {
+  ADMIN_ANSWER_PLACEHOLDER,
+  DONE_PATTERN,
+  LINK_PATTERN,
+  askFromWhatsApp,
+  endAskSession,
+  isAskMessage,
+  linkFromWhatsApp,
+} from "@/lib/whatsapp-admin";
 
 /** Elim on WhatsApp: appended to the shared prompt, never replacing its boundaries. */
 const WHATSAPP_PROMPT = `${ELIM_SYSTEM_PROMPT}
@@ -80,7 +88,10 @@ export async function handleInbound(m: InboundMessage, profileName?: string) {
       reply = "Welcome back! You'll get PHANET updates on WhatsApp again. Reply STOP any time to turn them off.";
     } else if (text && LINK_PATTERN.test(text)) {
       reply = await linkFromWhatsApp(waId, text);
-    } else if (text && ASK_PATTERN.test(text)) {
+    } else if (text && DONE_PATTERN.test(text)) {
+      await endAskSession(waId);
+      reply = "Done. You're back with Elim. Send /ask any time to look up PHANET data again.";
+    } else if (text && (await isAskMessage(contact, text))) {
       reply = await askFromWhatsApp(contact, text);
       stored = ADMIN_ANSWER_PLACEHOLDER;
     } else if (!text) {

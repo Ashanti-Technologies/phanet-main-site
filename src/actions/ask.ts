@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { assertNotPreviewing, requirePermission, requireSuperAdmin } from "@/lib/auth-guard";
 import { logAudit } from "@/lib/audit";
 import { prisma } from "@/lib/database";
-import { createLinkCode } from "@/lib/whatsapp-admin";
+import { createLinkCode, endAskSession } from "@/lib/whatsapp-admin";
 
 /** One-time code the admin sends from their phone to link it. */
 export async function startWhatsAppLink(): Promise<{ code: string }> {
@@ -16,7 +16,10 @@ export async function startWhatsAppLink(): Promise<{ code: string }> {
 export async function unlinkWhatsApp() {
   const session = await requirePermission("access", "AdminPanel");
   await assertNotPreviewing();
-  await prisma.whatsAppContact.updateMany({ where: { userId: session.user.id }, data: { userId: null, linkedAt: null } });
+  const linked = await prisma.whatsAppContact.findUnique({ where: { userId: session.user.id }, select: { waId: true } });
+  if (!linked) return;
+  await prisma.whatsAppContact.update({ where: { waId: linked.waId }, data: { userId: null, linkedAt: null } });
+  await endAskSession(linked.waId);
   revalidatePath("/admin/ask");
 }
 
@@ -27,6 +30,7 @@ export async function revokeWhatsAppLink(waId: string) {
   const contact = await prisma.whatsAppContact.findUnique({ where: { waId }, select: { userId: true } });
   if (!contact?.userId) return;
   await prisma.whatsAppContact.update({ where: { waId }, data: { userId: null, linkedAt: null } });
+  await endAskSession(waId);
   await logAudit({ action: "whatsapp_link.revoke", subject: "User", subjectId: contact.userId });
   revalidatePath("/admin/ask");
 }

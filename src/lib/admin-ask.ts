@@ -238,33 +238,48 @@ export async function* askAdminStream(
     const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
     yield { type: "step", label: "Reading your question" };
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-      const stream = await groq.chat.completions.create({
-        model: "openai/gpt-oss-120b",
-        max_tokens: 2000,
-        temperature: 0.2,
-        messages,
-        stream: true,
-        // Last round: no tools, so the model has to answer in words.
-        ...(round < MAX_TOOL_ROUNDS && defs.length > 0 && { tools: defs }),
-      });
       let content = "";
       let finish: string | null | undefined;
-      const calls: StreamedCall[] = [];
-      for await (const chunk of stream) {
-        const choice = chunk.choices[0];
-        finish = choice?.finish_reason ?? finish;
-        const delta = choice?.delta;
-        if (delta?.content) {
-          if (!content) yield { type: "step", label: "Writing the answer" };
-          content += delta.content;
-          yield { type: "text", text: delta.content };
-        }
-        // Tool calls arrive in pieces, keyed by index.
-        for (const piece of delta?.tool_calls ?? []) {
-          const call = (calls[piece.index] ??= { id: "", name: "", args: "" });
-          if (piece.id) call.id = piece.id;
-          if (piece.function?.name) call.name += piece.function.name;
-          if (piece.function?.arguments) call.args += piece.function.arguments;
+      let calls: StreamedCall[] = [];
+      for (let attempt = 1; ; attempt++) {
+        content = "";
+        finish = undefined;
+        calls = [];
+        try {
+          const stream = await groq.chat.completions.create({
+            model: "openai/gpt-oss-120b",
+            max_tokens: 2000,
+            temperature: 0.2,
+            messages,
+            stream: true,
+            // Last round: no tools, so the model has to answer in words.
+            ...(round < MAX_TOOL_ROUNDS && defs.length > 0 && { tools: defs }),
+          });
+          for await (const chunk of stream) {
+            const choice = chunk.choices[0];
+            finish = choice?.finish_reason ?? finish;
+            const delta = choice?.delta;
+            if (delta?.content) {
+              if (!content) yield { type: "step", label: "Writing the answer" };
+              content += delta.content;
+              yield { type: "text", text: delta.content };
+            }
+            // Tool calls arrive in pieces, keyed by index.
+            for (const piece of delta?.tool_calls ?? []) {
+              const call = (calls[piece.index] ??= { id: "", name: "", args: "" });
+              if (piece.id) call.id = piece.id;
+              if (piece.function?.name) call.name += piece.function.name;
+              if (piece.function?.arguments) call.args += piece.function.arguments;
+            }
+          }
+          break;
+        } catch (err) {
+          // Groq rejects a malformed tool call before any answer text, so retrying is safe.
+          if (attempt < 3 && !content && malformedToolCall(err)) {
+            log.warn("ask", "retrying malformed tool call", { round, attempt });
+            continue;
+          }
+          throw err;
         }
       }
 
@@ -297,6 +312,9 @@ export async function* askAdminStream(
   }
   yield { type: "error", message: FALLBACK };
 }
+
+const malformedToolCall = (err: unknown) =>
+  (err as { error?: { code?: string } } | null)?.error?.code === "tool_use_failed";
 
 /** The whole answer at once (WhatsApp). Never throws. */
 export async function askAdmin(ctx: AbilityContext, history: AskTurn[], channel: "web" | "whatsapp"): Promise<AskResult> {
