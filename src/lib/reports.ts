@@ -1,6 +1,7 @@
 import { HEARD_FROM_LABELS } from "@/lib/schemas/guest.schema";
 import { prisma } from "@/lib/database";
 import { summarizeLedger } from "@/lib/finance-summary";
+import { geographyOf } from "@/lib/geo-analytics";
 
 export type ChartPoint = { label: string; value: number };
 
@@ -20,13 +21,15 @@ function ageFromDob(dob: Date | null) {
 }
 
 function ageBucket(age: number | null) {
-  if (age == null) return "Unknown";
+  if (age == null) return "Not given";
   if (age < 18) return "Under 18";
   if (age < 30) return "18-29";
   if (age < 50) return "30-49";
   if (age < 70) return "50-69";
   return "70+";
 }
+
+const titleCase = (v: string) => v.charAt(0) + v.slice(1).toLowerCase();
 
 function increment(map: Map<string, number>, key: string, amount = 1) {
   map.set(key, (map.get(key) ?? 0) + amount);
@@ -81,16 +84,16 @@ export async function getDemographicsReport() {
 
   members.forEach((member) => {
     increment(ages, ageBucket(ageFromDob(member.dob)));
-    increment(genders, member.gender ?? "Unknown");
+    increment(genders, member.gender ? titleCase(member.gender) : "Not given");
     if (member.units.length === 0) increment(units, "Unassigned");
     member.units.forEach((unit) => increment(units, unit.unit.name));
   });
 
   return {
     totalMembers: members.length,
-    ageBuckets: Array.from(ages.entries()).map(([label, value]) => ({
+    ageBuckets: ["Under 18", "18-29", "30-49", "50-69", "70+", "Not given"].map((label) => ({
       label,
-      value,
+      value: ages.get(label) ?? 0,
     })),
     genderSplit: Array.from(genders.entries()).map(([label, value]) => ({
       label,
@@ -158,6 +161,21 @@ export async function getEngagementReport() {
   );
 
   return { averageAttendance, serviceAttendance, retention };
+}
+
+/** Where members live: counts per country, region and town (linked locations only). */
+export async function getGeographyReport() {
+  const members = await prisma.member.findMany({
+    where: { status: { not: "DECEASED" } },
+    select: {
+      countryRef: { select: { id: true, code: true, name: true } },
+      regionRef: { select: { id: true, name: true } },
+      cityRef: { select: { id: true, name: true, lat: true, lng: true } },
+    },
+  });
+  return geographyOf(
+    members.map((m) => ({ country: m.countryRef, region: m.regionRef, city: m.cityRef })),
+  );
 }
 
 /** Finance overview for an inclusive [from, to] date range (UTC days). */

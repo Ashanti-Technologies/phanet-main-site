@@ -42,9 +42,10 @@ export const ROUTE_NEEDS: Record<string, [Action, Subject]> = {
   "/admin/tasks": ["access", "AdminPanel"],
   "/admin/guests": ["read", "Guest"],
   "/admin/prayer-requests": ["read", "PrayerRequest"],
-  "/admin/reports/growth": ["read", "Report"],
-  "/admin/reports/demographics": ["read", "Report"],
-  "/admin/reports/engagement": ["read", "Report"],
+  "/admin/analytics/growth": ["read", "Report"],
+  "/admin/analytics/demographics": ["read", "Report"],
+  "/admin/analytics/engagement": ["read", "Report"],
+  "/admin/analytics/geography": ["read", "Report"],
   "/admin/users": ["create", "RoleAssignment"], // Super Admins + unit delegates
   "/admin/users/whatsapp": ["manage", "AdminRole"], // Super Admins only
   "/admin/settings": ["access", "AdminPanel"],

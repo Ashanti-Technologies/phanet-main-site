@@ -36,7 +36,7 @@ export const AREAS = {
   services: { label: "Services & attendance", hint: "Services and check-in" },
   messages: { label: "Messaging", hint: "Templates and sending" },
   finance: { label: "Finance", hint: "Income, expenses, budgets, projects" },
-  reports: { label: "Reports", hint: "Dashboard, growth, demographics, engagement" },
+  reports: { label: "Analytics", hint: "Dashboard, growth, demographics, engagement, geography" },
   settings: { label: "Settings", hint: "Church units and tags" },
   access: { label: "Admin access", hint: "Give unit roles to people in their unit" },
 } as const;

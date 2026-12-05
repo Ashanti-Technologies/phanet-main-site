@@ -120,18 +120,23 @@ const navigation: NavGroup[] = [
     ],
   },
   {
-    label: "Reports",
+    label: "Analytics",
     items: [
-      { name: "Growth", href: "/admin/reports/growth", icon: "reports" },
+      { name: "Growth", href: "/admin/analytics/growth", icon: "reports" },
       {
         name: "Demographics",
-        href: "/admin/reports/demographics",
+        href: "/admin/analytics/demographics",
         icon: "reports",
       },
       {
         name: "Engagement",
-        href: "/admin/reports/engagement",
+        href: "/admin/analytics/engagement",
         icon: "reports",
+      },
+      {
+        name: "Geography",
+        href: "/admin/analytics/geography",
+        icon: "geography",
       },
     ],
   },

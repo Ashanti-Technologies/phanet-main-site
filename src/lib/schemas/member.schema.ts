@@ -93,6 +93,9 @@ export const AGE_BUCKETS = ["under18", "18-29", "30-49", "50-69", "70plus"] as c
 export const memberListFilterSchema = z.object({
   q: z.string().trim().optional(),
   householdId: z.string().optional(),
+  /** Country id, or "none" for members with no country (Analytics map links). */
+  countryId: z.string().optional(),
+  regionId: z.string().optional(),
   units: z.array(z.string()).catch([]).default([]),
   tags: z.array(z.string()).catch([]).default([]),
   status: z.array(z.enum(MEMBER_STATUSES)).catch([]).default([]),

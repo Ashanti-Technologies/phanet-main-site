@@ -4,6 +4,7 @@ import { getHouseholdById } from "@/actions/households";
 import { getChurchUnits } from "@/actions/church-units";
 import { listTags } from "@/actions/tags";
 import { can } from "@/lib/auth-guard";
+import { prisma } from "@/lib/database";
 import { Button } from "@/app/components/ui/button";
 import {
   Card,
@@ -24,7 +25,10 @@ export default async function MembersPage({
   searchParams: Promise<TableSearchParams>;
 }) {
   const sp = await searchParams;
-  const householdId = typeof sp.householdId === "string" ? sp.householdId : "";
+  const param = (k: string) => (typeof sp[k] === "string" ? (sp[k] as string) : "");
+  const householdId = param("householdId");
+  const countryId = param("countryId");
+  const regionId = param("regionId");
   const query = parseTableQuery(sp, [
     "status",
     "units",
@@ -34,27 +38,43 @@ export default async function MembersPage({
   const filter = {
     q: query.q,
     householdId: householdId || undefined,
+    countryId: countryId || undefined,
+    regionId: regionId || undefined,
     ...query.filters,
     sort: query.sort,
     page: query.page,
     pageSize: query.pageSize,
   };
 
-  const [data, units, tags, household, canImport, canCreate] = await Promise.all([
+  const [data, units, tags, household, country, region, canImport, canCreate] = await Promise.all([
     listMembers(filter),
     getChurchUnits(true),
     listTags(),
     householdId ? getHouseholdById(householdId) : null,
+    countryId && countryId !== "none"
+      ? prisma.country.findUnique({ where: { id: countryId }, select: { name: true } })
+      : null,
+    regionId ? prisma.region.findUnique({ where: { id: regionId }, select: { name: true } }) : null,
     can("import", "Member"),
     can("create", "Member"),
   ]);
 
-  // Same URL minus the household scope (set by the household page's link).
-  const withoutHousehold = new URLSearchParams(
-    Object.entries(sp).flatMap(([k, v]) =>
-      k === "householdId" || typeof v !== "string" ? [] : [[k, v]],
-    ),
-  ).toString();
+  // Scope chips (set by links from households and the Analytics map); each
+  // one's ✕ keeps the rest of the URL.
+  const without = (key: string) => {
+    const rest = new URLSearchParams(
+      Object.entries(sp).flatMap(([k, v]) => (k === key || typeof v !== "string" ? [] : [[k, v]])),
+    ).toString();
+    return `/admin/members${rest ? `?${rest}` : ""}`;
+  };
+  const chips = [
+    householdId && { key: "householdId", label: `Household: ${household?.name ?? "Unknown"}` },
+    countryId && {
+      key: "countryId",
+      label: countryId === "none" ? "No country recorded" : `Country: ${country?.name ?? "Unknown"}`,
+    },
+    regionId && { key: "regionId", label: `Region: ${region?.name ?? "Unknown"}` },
+  ].filter((c): c is { key: string; label: string } => Boolean(c));
 
   return (
     <div className="space-y-6">
@@ -85,17 +105,16 @@ export default async function MembersPage({
       </div>
 
       <Card>
-        {householdId && (
-          <CardHeader className="pb-4">
-            <Badge variant="secondary" className="w-fit gap-1.5">
-              Household: {household?.name ?? "Unknown"}
-              <Link
-                href={`/admin/members${withoutHousehold ? `?${withoutHousehold}` : ""}`}
-                aria-label="Show all households"
-              >
-                <X className="h-3 w-3" />
-              </Link>
-            </Badge>
+        {chips.length > 0 && (
+          <CardHeader className="flex flex-wrap gap-2 pb-4">
+            {chips.map((chip) => (
+              <Badge key={chip.key} variant="secondary" className="w-fit gap-1.5">
+                {chip.label}
+                <Link href={without(chip.key)} aria-label={`Remove filter: ${chip.label}`}>
+                  <X className="h-3 w-3" />
+                </Link>
+              </Badge>
+            ))}
           </CardHeader>
         )}
         <CardContent>

@@ -14,9 +14,11 @@ import {
 type Props = {
   title: string;
   value: string;
-  delta: number; // percentage, e.g. 12.4
+  /** Percentage, e.g. 12.4. Omit for a plain figure (no badge). */
+  delta?: number;
   deltaLabel?: string;
-  series: { x: string; y: number }[];
+  /** Sparkline points. Omit for no sparkline. */
+  series?: { x: string; y: number }[];
   positiveColor?: string; // CSS var or color
 };
 
@@ -32,11 +34,11 @@ export function KpiCard({
   title,
   value,
   delta,
-  deltaLabel = "vs. previous period",
+  deltaLabel = delta === undefined ? undefined : "vs. previous period",
   series,
   positiveColor = "var(--primary)",
 }: Props) {
-  const direction = delta > 0.5 ? "up" : delta < -0.5 ? "down" : "flat";
+  const direction = delta === undefined ? "flat" : delta > 0.5 ? "up" : delta < -0.5 ? "down" : "flat";
   const Icon =
     direction === "up"
       ? ArrowUpRight
@@ -54,6 +56,7 @@ export function KpiCard({
       <CardContent className="px-5">
         <div className="flex items-baseline justify-between gap-2">
           <p className="font-mono text-2xl font-semibold tabular-nums tracking-tight">{value}</p>
+          {delta !== undefined && (
           <span
             className={cn(
               "inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-xs font-medium tabular-nums",
@@ -67,9 +70,11 @@ export function KpiCard({
             <Icon className="h-3 w-3" />
             {formatDelta(delta)}
           </span>
+          )}
         </div>
-        <p className="mt-1 text-xs text-muted-foreground">{deltaLabel}</p>
+        {deltaLabel && <p className="mt-1 text-xs text-muted-foreground">{deltaLabel}</p>}
       </CardContent>
+      {series && (
       <div className="h-12 min-w-0 w-full -mt-1">
         <ResponsiveContainer
           width="100%"
@@ -94,6 +99,7 @@ export function KpiCard({
           </AreaChart>
         </ResponsiveContainer>
       </div>
+      )}
     </Card>
   );
 }

@@ -51,6 +51,12 @@ const nextConfig: NextConfig = {
         destination: "/events/hoe-2026/:path*",
         permanent: true,
       },
+      // Admin "Reports" became "Analytics".
+      {
+        source: "/admin/reports/:path*",
+        destination: "/admin/analytics/:path*",
+        permanent: true,
+      },
     ];
   },
   async rewrites() {

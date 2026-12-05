@@ -37,6 +37,7 @@ import {
   UserPlus,
   Sparkles,
   type LucideIcon,
+  Globe,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -65,6 +66,7 @@ export type NavIconName =
   | "services"
   | "tasks"
   | "reports"
+  | "geography"
   | "finance"
   | "income"
   | "expenses"
@@ -100,6 +102,7 @@ const icons: Record<NavIconName, LucideIcon> = {
   services: CalendarCheck,
   tasks: ClipboardList,
   reports: BarChart3,
+  geography: Globe,
   finance: Wallet,
   income: ArrowDownToLine,
   expenses: Receipt,

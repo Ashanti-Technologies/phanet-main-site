@@ -91,6 +91,9 @@ export async function listMembers(input: Record<string, unknown> = {}) {
     });
   }
   if (filter.householdId) and.push({ householdId: filter.householdId });
+  if (filter.countryId)
+    and.push({ countryId: filter.countryId === "none" ? null : filter.countryId });
+  if (filter.regionId) and.push({ regionId: filter.regionId });
   if (filter.status.length) and.push({ status: { in: filter.status } });
   if (filter.units.length)
     and.push({ units: { some: { unitId: { in: filter.units } } } });
