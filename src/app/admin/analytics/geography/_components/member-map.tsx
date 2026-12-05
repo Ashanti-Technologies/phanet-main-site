@@ -50,11 +50,16 @@ function useShapes(url: string | null) {
   return url ? shapes : null;
 }
 
+/** Land with no members: a solid grey (in light and dark) so white borders stand out. */
+const LAND = "color-mix(in oklch, var(--muted-foreground) 30%, var(--card))";
+/** Borders: the card colour, i.e. the gaps between countries. */
+const BORDER = "var(--card)";
+
 /** More members, stronger colour; log steps so one big country doesn't wash out the rest. */
 function fill(count: number, max: number) {
-  if (!count) return "var(--muted)";
+  if (!count) return LAND;
   const t = Math.log1p(count) / Math.log1p(max || 1);
-  return `color-mix(in oklch, var(--chart-1) ${Math.round(18 + 82 * t)}%, var(--muted))`;
+  return `color-mix(in oklch, var(--chart-1) ${Math.round(35 + 65 * t)}%, ${LAND})`;
 }
 
 const membersHref = (params: Record<string, string>) => `/admin/members?${new URLSearchParams(params)}`;
@@ -158,8 +163,8 @@ export function MemberMap({ report, canSeeMembers }: { report: GeographyReport; 
                       d={path(f.geometry) ?? undefined}
                       // Once its regions are drawn, the coarse country outline would peek out underneath.
                       fill={f.id === focus && regionShapes ? "none" : fill(count, maxCountry)}
-                      stroke="var(--card)"
-                      strokeWidth={0.6}
+                      stroke={BORDER}
+                      strokeWidth={0.9}
                       vectorEffect="non-scaling-stroke"
                       className={cn("transition-opacity", count && !focus && "cursor-pointer hover:opacity-80")}
                       opacity={dim ? 0.35 : 1}
@@ -186,8 +191,8 @@ export function MemberMap({ report, canSeeMembers }: { report: GeographyReport; 
                       key={f.id}
                       d={path(f.geometry) ?? undefined}
                       fill={fill(count, maxRegion)}
-                      stroke="var(--card)"
-                      strokeWidth={0.8}
+                      stroke={BORDER}
+                      strokeWidth={1.1}
                       vectorEffect="non-scaling-stroke"
                       className={cn(href && "cursor-pointer hover:opacity-80")}
                       onMouseMove={(e) =>
