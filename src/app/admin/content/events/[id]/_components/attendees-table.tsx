@@ -135,6 +135,10 @@ const baseColumns = [
     header: ({ column }) => <DataTableColumnHeader column={column} title="Age" />,
     filterFn: facetFilterFn,
   }),
+  col.accessor("lifeStage", {
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Category" />,
+    filterFn: facetFilterFn,
+  }),
   col.accessor("attendance", {
     header: ({ column }) => <DataTableColumnHeader column={column} title="Attending" />,
     cell: ({ getValue }) =>
@@ -251,6 +255,7 @@ export function AttendeesTable({
       emptyMessage="No one has registered yet."
       filters={[
         { id: "ageGroup", title: "Age", options: uniq(rows.map((r) => r.ageGroup)) },
+        { id: "lifeStage", title: "Category", options: uniq(rows.map((r) => r.lifeStage)) },
         ...fields
           .filter((f) => f.type === "select")
           .map((f) => ({

@@ -63,7 +63,7 @@ const ANALYZE_PROPS = {
 };
 
 const EVENT_DIMS = [
-  "tier", "gender", "ageGroup", "attendance", "country", "region", "city", "relationship",
+  "tier", "gender", "ageGroup", "lifeStage", "attendance", "country", "region", "city", "relationship",
   "memberStatus", "room", "checkedIn", "payment", "registeredDate", "registeredWeek",
 ] as const;
 const MEMBER_DIMS = [
@@ -431,6 +431,7 @@ async function loadEvent(eventId: string) {
       tier: r.tierName,
       gender: r.gender ? human(r.gender) : "",
       ageGroup: r.ageGroup,
+      lifeStage: r.lifeStage,
       attendance: r.attendance,
       country: r.country,
       region: r.region,
@@ -473,7 +474,7 @@ async function eventRegistrations(args: Args) {
     const r = analyze(facts, dims, { groupBy: [dim] });
     return ("groups" in r ? (r.groups ?? []) : []).slice(0, n).map((g) => ({ label: g[dim], count: g.count }));
   };
-  const breakdowns = ["tier", "gender", "ageGroup", "attendance", "country", "region", "city", "relationship", "memberStatus", "room", "payment"];
+  const breakdowns = ["tier", "gender", "ageGroup", "lifeStage", "attendance", "country", "region", "city", "relationship", "memberStatus", "room", "payment"];
 
   return {
     event: { title: event.title, date: iso(event.date) },

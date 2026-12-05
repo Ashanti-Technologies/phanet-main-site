@@ -3,6 +3,7 @@ import { getKnownPeople } from "@/lib/event-registration";
 import { chargesFees } from "@/lib/event-fees";
 import { parseRegistrationFields, type Answers } from "@/lib/schemas/event-registration.schema";
 import type { LocationValue } from "@/app/components/location-input";
+import type { LifeStage } from "@/lib/life-stage";
 import type { ComponentProps } from "react";
 import type { DraftData, FormRow, RegistrationForm } from "./registration-form";
 
@@ -81,6 +82,7 @@ export async function loadRegistrationForm(
           city: true,
           countryRef: { select: { name: true } },
           regionRef: { select: { name: true } },
+          phanetProfile: { select: { lifeStage: true } },
         },
       })
     : [];
@@ -88,6 +90,10 @@ export async function loadRegistrationForm(
     profiles
       .filter((p) => p.countryId)
       .map((p) => [p.id, toLocation({ ...p, country: p.countryRef, region: p.regionRef })]),
+  );
+  // Each person's category from their profile, to pre-fill (empty when unset).
+  const lifeStages: Record<string, LifeStage> = Object.fromEntries(
+    profiles.flatMap((p) => (p.phanetProfile?.lifeStage ? [[p.id, p.phanetProfile.lifeStage]] : [])),
   );
 
   const previous =
@@ -108,6 +114,7 @@ export async function loadRegistrationForm(
         label: a.member.fullName,
         relationship: a.relationship,
         ageGroup: a.ageGroup ?? undefined,
+        lifeStage: lifeStages[a.memberId],
         priceTierId: a.priceTierId ?? undefined,
         attendance: a.attendance,
         location: a.countryId ? toLocation(a) : (locations[a.memberId] ?? toLocation(a)),
@@ -151,6 +158,7 @@ export async function loadRegistrationForm(
     sessionUser: { id: user.id, name: user.name, email: user.email },
     household,
     locations,
+    lifeStages,
     previous: Object.fromEntries(
       previous.map((p) => [
         p.memberId,

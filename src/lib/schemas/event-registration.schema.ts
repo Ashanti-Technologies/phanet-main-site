@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LIFE_STAGES } from "@/lib/life-stage";
 
 export const eventTypeSchema = z.enum(["MEETING", "CAMP"]);
 
@@ -338,6 +339,8 @@ export type AttendanceMode = (typeof ATTENDANCE_MODES)[number];
 
 const attendeeDetails = {
   ageGroup: z.enum(["ADULT", "TEEN", "CHILD", "INFANT"], { error: "Pick an age group" }),
+  /** Saved to the person's PHANET profile (MemberPhanetProfile.lifeStage). */
+  lifeStage: z.enum(LIFE_STAGES, { error: "Pick a category for everyone on the booking" }),
   /** Event price tier; re-priced on the server, never trusted for the amount. */
   priceTierId: z.string().min(1).optional(),
   attendance: z.enum(ATTENDANCE_MODES).default("IN_PERSON"),

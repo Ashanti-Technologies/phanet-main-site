@@ -21,6 +21,7 @@ import { balanceMinor, chargesFees, pesewas, priceAttendees } from "@/lib/event-
 import { syncRegistrationPayment } from "@/lib/finance-ledger";
 import { checkout, CheckoutError } from "@/lib/payments/checkout";
 import { resolveMemberLocation } from "@/lib/member-location";
+import type { LifeStage } from "@/lib/life-stage";
 import { settlePaymentIntent } from "@/lib/payments/settle";
 import { formatMoney } from "@/lib/format";
 import { furthest, maxReminders, sendDraftReminder } from "@/lib/registration-drafts";
@@ -293,6 +294,9 @@ async function saveRegistration(
     newPerson?: Extract<(typeof data.attendees)[number], { kind: "new" }>;
     relationship: "SELF" | "SPOUSE" | "CHILD" | "RELATIVE" | "GUEST";
     ageGroup?: "ADULT" | "TEEN" | "CHILD" | "INFANT";
+    lifeStage: LifeStage;
+    /** Their profile category was shown pre-filled (self, household, past bookings), so the answer may replace it. */
+    mayOverwrite: boolean;
     priceTierId?: string;
     attendance: "IN_PERSON" | "ONLINE";
     location: Awaited<ReturnType<typeof resolveMemberLocation>>;
@@ -308,6 +312,8 @@ async function saveRegistration(
     if (!location.countryId) return fail("Pick a country for everyone on the booking.");
     const base = {
       ageGroup: a.ageGroup,
+      lifeStage: a.lifeStage,
+      mayOverwrite: a.kind === "self" || (a.kind === "known" && known.has(a.memberId)),
       // Following online is free.
       priceTierId: online ? undefined : a.priceTierId,
       attendance: a.attendance,
@@ -456,6 +462,21 @@ async function saveRegistration(
           await tx.member.updateMany({
             where: { id: r.memberId!, countryId: null, cityId: null },
             data: r.location,
+          });
+        }
+      }
+
+      // Category lives on the profile. People found by phone never saw theirs, so only fill a blank one.
+      for (const r of resolved) {
+        const memberId = r.memberId!;
+        const { count } = await tx.memberPhanetProfile.updateMany({
+          where: r.mayOverwrite ? { memberId } : { memberId, lifeStage: null },
+          data: { lifeStage: r.lifeStage },
+        });
+        if (!count) {
+          await tx.memberPhanetProfile.createMany({
+            data: [{ memberId, lifeStage: r.lifeStage }],
+            skipDuplicates: true, // already has a profile with a category: keep it
           });
         }
       }

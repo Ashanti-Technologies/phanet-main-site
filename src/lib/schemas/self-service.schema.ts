@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LIFE_STAGES } from "@/lib/life-stage";
 
 const optionalString = z
   .string()
@@ -74,10 +75,7 @@ export const memberProfileUpdateSchema = z.object({
   // PHANET profile
   emergencyContactName: optionalString,
   emergencyContactPhone: optionalString,
-  lifeStage: z
-    .enum(["WORKING_PROFESSIONAL", "TERTIARY_STUDENT", "SHS_STUDENT"])
-    .optional()
-    .nullable(),
+  lifeStage: z.enum(LIFE_STAGES).optional().nullable(),
   regionalChapter: z
     .enum([
       "GREATER_ACCRA",

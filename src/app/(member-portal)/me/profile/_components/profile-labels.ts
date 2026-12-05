@@ -1,7 +1,7 @@
 // Shared by the profile view (server) and edit form (client).
 export type Gender = "MALE" | "FEMALE";
 export type MaritalStatus = "SINGLE" | "MARRIED" | "WIDOWED" | "DIVORCED";
-export type LifeStage = "WORKING_PROFESSIONAL" | "TERTIARY_STUDENT" | "SHS_STUDENT";
+export { type LifeStage, LIFE_STAGE_LABELS } from "@/lib/life-stage";
 export type RegionalChapter =
   | "GREATER_ACCRA"
   | "ASHANTI"
@@ -24,11 +24,6 @@ export const MARITAL_LABELS: Record<MaritalStatus, string> = {
   MARRIED: "Married",
   WIDOWED: "Widowed",
   DIVORCED: "Divorced",
-};
-export const LIFE_STAGE_LABELS: Record<LifeStage, string> = {
-  WORKING_PROFESSIONAL: "Working professional",
-  TERTIARY_STUDENT: "Tertiary student",
-  SHS_STUDENT: "SHS student",
 };
 export const REGIONAL_CHAPTER_LABELS: Record<RegionalChapter, string> = {
   GREATER_ACCRA: "Greater Accra",

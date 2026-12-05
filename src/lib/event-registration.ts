@@ -1,4 +1,5 @@
 import type { Prisma } from "@/app/generated/prisma/client";
+import { LIFE_STAGE_LABELS } from "@/lib/life-stage";
 import { prisma } from "@/lib/database";
 import type { Answers } from "@/lib/schemas/event-registration.schema";
 import { balanceMinor, paymentState } from "@/lib/event-fees";
@@ -122,7 +123,16 @@ export async function getEventAttendeeRows(eventId: string) {
     where: { eventId, registration: { status: "CONFIRMED" } },
     orderBy: [{ registration: { createdAt: "asc" } }, { createdAt: "asc" }],
     include: {
-      member: { select: { fullName: true, phone: true, email: true, gender: true, status: true } },
+      member: {
+        select: {
+          fullName: true,
+          phone: true,
+          email: true,
+          gender: true,
+          status: true,
+          phanetProfile: { select: { lifeStage: true } },
+        },
+      },
       room: { select: { name: true, roomType: { select: { name: true } } } },
       country: { select: { name: true } },
       region: { select: { name: true } },
@@ -149,6 +159,8 @@ export async function getEventAttendeeRows(eventId: string) {
       /** Login of the person who booked, for "edit on their behalf". */
       bookedByUserId: r.registrant.userId,
       ageGroup: a.ageGroup ? AGE_LABELS[a.ageGroup] : "",
+      // From the profile (current value), "Not set" so admins can filter the blanks.
+      lifeStage: a.member.phanetProfile?.lifeStage ? LIFE_STAGE_LABELS[a.member.phanetProfile.lifeStage] : "Not set",
       attendance: a.attendance === "ONLINE" ? "Online" : "In person",
       country: a.country?.name ?? "",
       region: a.region?.name ?? "",

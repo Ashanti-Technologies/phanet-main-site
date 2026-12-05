@@ -27,6 +27,8 @@ import {
   type StepperProps,
 } from "@/app/components/ui/stepper";
 import { RegistrationFieldInput } from "@/app/components/registration-field";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select";
+import { LIFE_STAGE_LABELS, type LifeStage } from "@/lib/life-stage";
 import { EMPTY_LOCATION, LocationInput, type LocationValue } from "@/app/components/location-input";
 import {
   answerText,
@@ -56,6 +58,8 @@ export type FormRow = {
   phone?: string;
   email?: string;
   ageGroup?: AgeGroup;
+  /** Category; pre-filled from their profile and saved back to it. */
+  lifeStage?: LifeStage;
   priceTierId?: string;
   attendance: AttendanceMode;
   location: LocationValue;
@@ -101,6 +105,8 @@ type Props = {
   previous: Record<string, Answers>;
   /** Profile location per member id, to pre-fill. */
   locations: Record<string, LocationValue>;
+  /** Profile category per member id, to pre-fill. */
+  lifeStages: Record<string, LifeStage>;
   existing: { rows: FormRow[]; answers: Answers } | null;
   /** Saved progress on a new booking, restored as-is. */
   draft: DraftData | null;
@@ -183,7 +189,7 @@ const sameLocation = (a: LocationValue, b: LocationValue) =>
 const travelsWithMe = (rel: Relationship) => rel === "SPOUSE" || rel === "CHILD";
 
 export function RegistrationForm(props: Props) {
-  const { event, open, me, household, previous, locations, existing, draft, admin } = props;
+  const { event, open, me, household, previous, locations, lifeStages, existing, draft, admin } = props;
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -203,6 +209,7 @@ export function RegistrationForm(props: Props) {
     const profile = memberId ? locations[memberId] : undefined;
     return {
       answers: (memberId && previous[memberId]) || {},
+      lifeStage: memberId ? lifeStages[memberId] : undefined,
       attendance: "IN_PERSON" as const,
       location: profile ?? EMPTY_LOCATION,
       sameAsMe:
@@ -345,6 +352,7 @@ export function RegistrationForm(props: Props) {
           if (!r.gender) fields[`${k}-gender`] = "Pick one";
         }
         if (!r.ageGroup) fields[`${k}-age`] = "Pick an age group";
+        if (!r.lifeStage) fields[`${k}-lifestage`] = "Pick a category";
         if (charges && r.attendance === "IN_PERSON" && !r.priceTierId) fields[`${k}-price`] = "Pick a price";
         if (!locationDone(placeOf(r))) fields[`${k}-location`] = "Pick a country, region and town";
         for (const f of personFieldsFor(r)) check(`${k}-${f.id}`, f, r.answers[f.id]);
@@ -432,6 +440,7 @@ export function RegistrationForm(props: Props) {
       const { countryId, regionId, cityId, city } = placeOf(r);
       const details = {
         ageGroup: r.ageGroup!, // checkStep("people") requires it
+        lifeStage: r.lifeStage!, // likewise
         priceTierId: charges && !online ? r.priceTierId : undefined,
         attendance: r.attendance,
         location: { countryId: countryId ?? "", regionId, cityId, city },
@@ -641,7 +650,7 @@ export function RegistrationForm(props: Props) {
                     onChange={(patch) => {
                       updateRow(row.key, patch);
                       for (const f of Object.keys(patch)) {
-                        const id = { fullName: "name", gender: "gender", ageGroup: "age", priceTierId: "price", location: "location", sameAsMe: "location" }[f];
+                        const id = { fullName: "name", gender: "gender", ageGroup: "age", lifeStage: "lifestage", priceTierId: "price", location: "location", sameAsMe: "location" }[f];
                         if (id) clearFieldError(`${row.key}-${id}`);
                       }
                     }}
@@ -824,6 +833,7 @@ export function RegistrationForm(props: Props) {
                         {[
                           RELATIONSHIP_LABEL[r.relationship],
                           AGE_GROUPS.find(([v]) => v === r.ageGroup)?.[1],
+                          r.lifeStage && LIFE_STAGE_LABELS[r.lifeStage],
                           event.allowOnline && ATTENDANCE.find(([v]) => v === r.attendance)?.[1],
                         ]
                           .filter(Boolean)
@@ -1071,6 +1081,20 @@ function PersonCard({
           options={AGE_GROUPS}
           columns={2}
         />
+      </Field>
+      <Field label="Category *" id={`${k}-lifestage`} error={fieldErrors[`${k}-lifestage`]}>
+        <Select value={row.lifeStage ?? ""} onValueChange={(v) => onChange({ lifeStage: v as LifeStage })}>
+          <SelectTrigger id={`${k}-lifestage`} className="w-full">
+            <SelectValue placeholder="Select…" />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.entries(LIFE_STAGE_LABELS).map(([v, l]) => (
+              <SelectItem key={v} value={v}>
+                {l}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </Field>
       {allowOnline && (
         <Field label="Attending" id={`${k}-attendance`}>

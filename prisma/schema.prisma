@@ -181,6 +181,8 @@ enum PhanetLifeStage {
   WORKING_PROFESSIONAL
   TERTIARY_STUDENT
   SHS_STUDENT
+  JHS_BASIC
+  OTHER
 }
 
 enum PhanetProfessionalTrack {

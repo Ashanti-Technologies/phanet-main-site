@@ -36,6 +36,7 @@ export async function GET(
       Email: r.email,
       Gender: r.gender,
       "Age group": r.ageGroup,
+      Category: r.lifeStage,
       Attending: r.attendance,
       Country: r.country,
       Region: r.region,

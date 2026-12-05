@@ -43,6 +43,7 @@ export function AnalyticsPanel({
     ...(online ? [["Attending", tally(rows, (r) => r.attendance)] as [string, [string, number][]]] : []),
     ["Countries", tally(rows, (r) => r.country)],
     ["Age groups", tally(rows, (r) => r.ageGroup)],
+    ["Categories", tally(rows, (r) => r.lifeStage)],
     ...(showFees ? [["Prices", tally(rows, (r) => r.tierName, "No price")] as [string, [string, number][]]] : []),
     ...summaryFields
       .filter((f) => !isListed(f))
