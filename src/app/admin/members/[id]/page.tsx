@@ -374,7 +374,7 @@ export default async function MemberDetailPage({
             <CardContent>
               {member.household ? (
                 <Link
-                  href={`/admin/members/households/${member.household.id}`}
+                  href={`/admin/members/households?open=${member.household.id}`}
                   className="text-sm font-medium hover:underline"
                 >
                   {member.household.name}

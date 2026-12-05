@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus, Trash2 } from "lucide-react";
-import { recordIncome, recordServiceCollection } from "@/actions/finance";
+import { recordIncome, recordServiceCollection, searchMembersForFinance } from "@/actions/finance";
 import type { PaymentMethodKey } from "@/lib/schemas/finance.schema";
 import { formatMoney } from "@/lib/format";
 import { Button } from "@/app/components/ui/button";
@@ -17,7 +17,7 @@ import {
   TabsTrigger,
 } from "@/app/components/animate-ui/components/animate/tabs";
 import { METHOD_OPTIONS, todayInput } from "../../../_components/labels";
-import { MemberPicker, type MemberOption } from "../../../_components/member-picker";
+import { MemberPicker, type MemberOption } from "@/app/admin/_components/member-picker";
 import { ErrorBox, Field, OptionSelect } from "../../../_components/form-bits";
 
 type Option = { id: string; name: string };
@@ -113,7 +113,7 @@ function SingleGiftForm({
           />
         </Field>
         <Field label="Member">
-          <MemberPicker value={member} onChange={setMember} />
+          <MemberPicker value={member} onChange={setMember} search={searchMembersForFinance} />
         </Field>
         <Field label="Or name (visitor / anonymous)">
           <Input

@@ -18,6 +18,7 @@ type MemberListFilter = z.output<typeof memberListFilterSchema>;
 import { logAudit } from "@/lib/audit";
 import { mergeMembers } from "@/lib/member-merge";
 import { syncWhatsAppConsent } from "@/lib/whatsapp-consent";
+import { redactContact } from "@/lib/member-contact";
 
 const memberInclude = {
   units: { include: { unit: { select: { id: true, name: true } } } },
@@ -54,41 +55,6 @@ function ageBucketCondition(bucket: MemberListFilter["age"][number]) {
 async function memberScope(action: "read" | "update"): Promise<Prisma.MemberWhereInput> {
   const scope = await scopeOf(action, "Member");
   return scope === "all" ? {} : { units: { some: { unitId: { in: scope } } } };
-}
-
-type ContactScope = "all" | string[];
-
-/** Whether contact details of a member in `unitIds` are visible under `scope`. */
-function contactVisible(scope: ContactScope, unitIds: string[]) {
-  return scope === "all" || unitIds.some((u) => scope.includes(u));
-}
-
-/**
- * Blank contact fields the viewer may not see (members.contact). Done on the
- * server so the values never reach the browser.
- */
-function redactContact<
-  T extends {
-    email: string | null;
-    phone: string | null;
-    whatsapp: string | null;
-    addressLine: string | null;
-    units: { unitId: string }[];
-    user: { id: string; email: string } | null;
-  },
->(member: T, scope: ContactScope): T & { contactHidden: boolean } {
-  if (contactVisible(scope, member.units.map((u) => u.unitId))) {
-    return { ...member, contactHidden: false };
-  }
-  return {
-    ...member,
-    email: null,
-    phone: null,
-    whatsapp: null,
-    addressLine: null,
-    user: member.user && { ...member.user, email: "" },
-    contactHidden: true,
-  };
 }
 
 async function memberUnitIds(id: string) {
@@ -148,7 +114,9 @@ export async function listMembers(input: Record<string, unknown> = {}) {
       ? { joinDate: { sort: dir, nulls: "last" } }
       : { fullName: dir };
 
-  const [total, items] = await prisma.$transaction([
+  // Not a $transaction: a read needs no atomicity, and a transaction runs these one
+  // after another under a 5s cap (each relation in memberInclude is another round trip).
+  const [total, items] = await Promise.all([
     prisma.member.count({ where }),
     prisma.member.findMany({
       where,

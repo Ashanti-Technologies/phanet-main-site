@@ -5,8 +5,10 @@ import { ArrowLeft, CalendarDays, Clock, ExternalLink, MapPin, Pencil, Star } fr
 import { prisma } from "@/lib/database";
 import { can, requirePermission } from "@/lib/auth-guard";
 import {
+  getCompareCandidates,
   getEventAttendeeRows,
   getEventRooms,
+  getSignupCurve,
   getPendingPaymentBookings,
   isRegistrationOpen,
 } from "@/lib/event-registration";
@@ -33,11 +35,11 @@ import { RoomsPanel } from "./_components/rooms-panel";
 
 export const dynamic = "force-dynamic";
 
-type Props = { params: Promise<{ id: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ compare?: string }> };
 
 const TIMING_TONE: Record<string, Tone> = { upcoming: "info", live: "success", ended: "neutral" };
 
-export default async function EventPage({ params }: Props) {
+export default async function EventPage({ params, searchParams }: Props) {
   await requirePermission("read", "Event");
   const { id } = await params;
   const event = await prisma.event.findUnique({ where: { id } });
@@ -55,7 +57,7 @@ export default async function EventPage({ params }: Props) {
   const isCamp = event.type === "CAMP";
   // ponytail: loads every tab's data up front; fine for camp-sized events.
   const showFees = chargesFees(event.paymentMode);
-  const [rows, rooms, pending, progress] = await Promise.all([
+  const [rows, rooms, pending, progress, candidates] = await Promise.all([
     canSeePeople
       ? getEventAttendeeRows(id).then((rs) =>
           // Rows go to client tables; contact only for members.contact.
@@ -65,7 +67,17 @@ export default async function EventPage({ params }: Props) {
     canSeePeople && isCamp ? getEventRooms(id) : null,
     canSeePeople && event.paymentMode === "ONLINE" ? getPendingPaymentBookings(id) : [],
     canSeePeople ? getRegistrationProgress(id) : null,
+    canSeePeople ? getCompareCandidates(event) : null,
   ]);
+  // Analytics compares sign-ups with an earlier event (?compare=<id>, default: same category).
+  const { compare: compareParam } = await searchParams;
+  const compareId =
+    compareParam === "none"
+      ? null
+      : candidates?.events.some((e) => e.id === compareParam)
+        ? compareParam!
+        : candidates?.defaultId;
+  const compareCurve = compareId ? await getSignupCurve(compareId) : null;
   // Keep the tab after registration is switched off, if people registered.
   const showRegistrations =
     !!rows && (event.registrationEnabled || rows.length > 0 || !!progress?.inProgress.length);
@@ -249,7 +261,21 @@ export default async function EventPage({ params }: Props) {
         )}
         {showRegistrations && (
           <TabsContent value="analytics">
-            <AnalyticsPanel rows={rows!} fields={fields} showFees={showFees} progress={progress!} />
+            <AnalyticsPanel
+              rows={rows!}
+              fields={fields}
+              showFees={showFees}
+              progress={progress!}
+              eventDate={event.date}
+              live={timing.phase !== "upcoming"}
+              beds={rooms && beds ? { used, total: beds } : null}
+              compare={{
+                options: candidates!.events.map((e) => ({ id: e.id, title: e.title, date: e.date.toISOString() })),
+                selectedId: compareId ?? null,
+                curve: compareCurve?.curve ?? null,
+                eventDate: compareCurve?.date.toISOString() ?? null,
+              }}
+            />
           </TabsContent>
         )}
         {rooms && (

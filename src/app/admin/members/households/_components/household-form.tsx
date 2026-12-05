@@ -18,7 +18,16 @@ export type HouseholdFormValues = {
   notes: string;
 };
 
-export function HouseholdForm({ initial }: { initial: HouseholdFormValues }) {
+export function HouseholdForm({
+  initial,
+  onSaved,
+  readOnly = false,
+}: {
+  initial: HouseholdFormValues;
+  /** Called with the household id once saved. */
+  onSaved: (id: string) => void;
+  readOnly?: boolean;
+}) {
   const router = useRouter();
   const [values, setValues] = useState(initial);
   const [error, setError] = useState<string | null>(null);
@@ -36,14 +45,11 @@ export function HouseholdForm({ initial }: { initial: HouseholdFormValues }) {
     setError(null);
     startTransition(async () => {
       try {
-        if (values.id) {
-          await updateHousehold(values as never);
-          router.push(`/admin/members/households/${values.id}`);
-        } else {
-          const res = await createHousehold(values as never);
-          router.push(`/admin/members/households/${res.data.id}`);
-        }
+        const res = values.id
+          ? await updateHousehold({ ...values, id: values.id })
+          : await createHousehold(values);
         router.refresh();
+        onSaved(res.data.id);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to save");
       }
@@ -51,7 +57,8 @@ export function HouseholdForm({ initial }: { initial: HouseholdFormValues }) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4 max-w-xl">
+    <form onSubmit={submit}>
+      <fieldset disabled={readOnly || pending} className="space-y-4">
       <div className="space-y-1.5">
         <Label className="text-xs">Name *</Label>
         <Input
@@ -95,20 +102,15 @@ export function HouseholdForm({ initial }: { initial: HouseholdFormValues }) {
         </div>
       )}
 
-      <div className="flex justify-end gap-2 pt-2 border-t">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => router.back()}
-          disabled={pending}
-        >
-          Cancel
-        </Button>
-        <Button type="submit" disabled={pending}>
-          {pending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-          {values.id ? "Save changes" : "Create household"}
-        </Button>
-      </div>
+      {!readOnly && (
+        <div className="flex justify-end">
+          <Button type="submit" size="sm">
+            {pending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {values.id ? "Save changes" : "Create household"}
+          </Button>
+        </div>
+      )}
+      </fieldset>
     </form>
   );
 }

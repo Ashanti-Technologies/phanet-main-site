@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/database";
-import { requirePermission, requireOrgWide } from "@/lib/auth-guard";
+import { requirePermission, requireOrgWide, scopeOf } from "@/lib/auth-guard";
 import {
   householdCreateSchema,
   householdUpdateSchema,
@@ -10,15 +10,78 @@ import {
   type HouseholdUpdateInput,
 } from "@/lib/schemas/member.schema";
 import { logAudit } from "@/lib/audit";
+import { redactContact } from "@/lib/member-contact";
+import { householdRow } from "@/lib/households";
 
+/** Table rows; member contact fields are blanked without members.contact. */
 export async function listHouseholds() {
   await requirePermission("read", "Household");
-  return prisma.household.findMany({
-    orderBy: { name: "asc" },
-    include: {
-      members: { select: { id: true, fullName: true, photoUrl: true } },
+  const [households, contactScope] = await Promise.all([
+    prisma.household.findMany({
+      orderBy: { name: "asc" },
+      include: {
+        members: {
+          orderBy: { fullName: "asc" },
+          select: {
+            id: true,
+            fullName: true,
+            preferredName: true,
+            photoUrl: true,
+            status: true,
+            dob: true,
+            email: true,
+            phone: true,
+            whatsapp: true,
+            addressLine: true,
+            user: { select: { id: true, email: true } },
+            units: { select: { unitId: true, unit: { select: { name: true } } } },
+          },
+        },
+      },
+    }),
+    scopeOf("read", "MemberContact"),
+  ]);
+  return households.map((h) =>
+    householdRow({
+      ...h,
+      members: h.members.map((m) => {
+        const { user, addressLine, ...rest } = redactContact(m, contactScope);
+        return { ...rest, units: m.units.map((u) => u.unit.name) };
+      }),
+    }),
+  );
+}
+
+/** Members to add to a household (same gate as assigning one). */
+export async function searchMembersForHousehold(q: string) {
+  await requireOrgWide("update", "Member");
+  const trimmed = q.trim();
+  if (trimmed.length < 2) return [];
+  // Phone/email search only for those who may see them (no probing).
+  const contactAll = (await scopeOf("read", "MemberContact")) === "all";
+  const members = await prisma.member.findMany({
+    where: {
+      OR: [
+        { fullName: { contains: trimmed, mode: "insensitive" } },
+        { preferredName: { contains: trimmed, mode: "insensitive" } },
+        ...(contactAll
+          ? [
+              { phone: { contains: trimmed } },
+              { email: { contains: trimmed, mode: "insensitive" as const } },
+            ]
+          : []),
+      ],
     },
+    take: 15,
+    orderBy: { fullName: "asc" },
+    select: { id: true, fullName: true, householdId: true, household: { select: { name: true } } },
   });
+  return members.map((m) => ({
+    id: m.id,
+    fullName: m.fullName,
+    householdId: m.householdId,
+    hint: m.household ? `In ${m.household.name}` : null,
+  }));
 }
 
 export async function getHouseholdById(id: string) {
@@ -68,7 +131,6 @@ export async function updateHousehold(input: HouseholdUpdateInput) {
     actorId: session.user.id,
   });
   revalidatePath("/admin/members/households");
-  revalidatePath(`/admin/members/households/${household.id}`);
   return { success: true, data: household };
 }
 

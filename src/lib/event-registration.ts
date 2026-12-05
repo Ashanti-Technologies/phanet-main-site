@@ -1,5 +1,6 @@
 import type { Prisma } from "@/app/generated/prisma/client";
 import { LIFE_STAGE_LABELS } from "@/lib/life-stage";
+import { toSignupCurve } from "@/lib/event-analytics";
 import { prisma } from "@/lib/database";
 import type { Answers } from "@/lib/schemas/event-registration.schema";
 import { balanceMinor, paymentState } from "@/lib/event-fees";
@@ -167,6 +168,7 @@ export async function getEventAttendeeRows(eventId: string) {
       city: a.city ?? "",
       room: a.room ? `${a.room.roomType.name} · ${a.room.name}` : "",
       checkedIn: !!a.checkedInAt,
+      checkedInAt: a.checkedInAt,
       tierName: a.tierName ?? "",
       amount: a.amount?.toNumber() ?? null,
       // Payment is per booking; repeated on each of its people.
@@ -185,21 +187,7 @@ export async function getEventAttendeeRows(eventId: string) {
 
 export type AttendeeRow = Awaited<ReturnType<typeof getEventAttendeeRows>>[number];
 
-/** Money across confirmed bookings (rows repeat per person, so dedupe by booking). Pesewa-safe. */
-export function feeTotals(rows: AttendeeRow[]) {
-  const byBooking = new Map(rows.map((r) => [r.registrationId, r.payment]));
-  let due = 0;
-  let paid = 0;
-  let paidBookings = 0;
-  let charged = 0;
-  for (const p of byBooking.values()) {
-    due += Math.round(p.amountDue * 100);
-    paid += Math.round(p.amountPaid * 100);
-    if (p.amountDue > 0) charged++;
-    if (p.amountDue > 0 && p.balance === 0) paidBookings++;
-  }
-  return { expected: due / 100, collected: paid / 100, charged, paidBookings };
-}
+export { feeTotals } from "@/lib/event-analytics";
 
 /** Online bookings still waiting on Paystack (not in the attendee list until paid). */
 export async function getPendingPaymentBookings(eventId: string) {
@@ -225,16 +213,6 @@ export async function getPendingPaymentBookings(eventId: string) {
 }
 
 export type PendingBooking = Awaited<ReturnType<typeof getPendingPaymentBookings>>[number];
-
-/** Count rows by a key, most common first. Empty keys become `emptyLabel`. */
-export function tally(rows: AttendeeRow[], key: (r: AttendeeRow) => string, emptyLabel = "Not given") {
-  const counts = new Map<string, number>();
-  for (const r of rows) {
-    const k = key(r) || emptyLabel;
-    counts.set(k, (counts.get(k) ?? 0) + 1);
-  }
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]);
-}
 
 /** Rooms (grouped by type, with usage) and bookings for room allocation. */
 export async function getEventRooms(eventId: string) {
@@ -307,3 +285,41 @@ export async function getEventRooms(eventId: string) {
 }
 
 export type EventRooms = Awaited<ReturnType<typeof getEventRooms>>;
+
+/**
+ * Earlier events with confirmed bookings, newest first, to compare sign-ups
+ * against. The default is the latest one in the same category.
+ */
+export async function getCompareCandidates(event: { id: string; date: Date; category: string }) {
+  const events = await prisma.event.findMany({
+    where: { id: { not: event.id }, date: { lt: event.date }, registrations: { some: { status: "CONFIRMED" } } },
+    orderBy: { date: "desc" },
+    take: 20,
+    select: { id: true, title: true, date: true, category: true },
+  });
+  return { events, defaultId: events.find((e) => e.category === event.category)?.id ?? null };
+}
+
+/** An event's confirmed sign-ups as people per day before its event day. */
+export async function getSignupCurve(eventId: string) {
+  const event = await prisma.event.findUnique({
+    where: { id: eventId },
+    select: {
+      title: true,
+      date: true,
+      registrations: {
+        where: { status: "CONFIRMED" },
+        select: { createdAt: true, _count: { select: { attendees: true } } },
+      },
+    },
+  });
+  if (!event) return null;
+  return {
+    title: event.title,
+    date: event.date,
+    curve: toSignupCurve(
+      event.registrations.map((r) => ({ at: r.createdAt, people: r._count.attendees })),
+      event.date,
+    ),
+  };
+}
