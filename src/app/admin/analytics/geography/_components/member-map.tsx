@@ -1,25 +1,33 @@
 "use client";
 
 // World choropleth of members per country; click a country to zoom in.
-// Ghana zooms to its 16 regions, other countries show town bubbles.
+// Countries zoom to their first-level regions (geoBoundaries); members whose
+// region has no shape, and countries without shapes, show town bubbles.
 // Shapes: public/geo (scripts/build-geo.ts). Counts only, never people.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { geoEqualEarth, geoPath, type GeoPermissibleObjects } from "d3-geo";
-import { ArrowRight, ChevronRight } from "lucide-react";
+import { ArrowRight, ChevronRight, Maximize2, Minus, Plus } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
 import { Card, CardContent } from "@/app/components/ui/card";
 import { cn } from "@/lib/utils";
 import { flag, regionKey, type GeographyReport, type GeoCount } from "@/lib/geo-analytics";
 
-type Shape = { type: "Feature"; id: string; properties: { name: string }; geometry: GeoPermissibleObjects };
-type Shapes = { type: "FeatureCollection"; features: Shape[] };
+type Shape = {
+  type: "Feature";
+  id: string;
+  /** `regions`: world.json only, a regions/<id>.json file exists. */
+  properties: { name: string; regions?: boolean };
+  geometry: GeoPermissibleObjects;
+};
+type Shapes = { type: "FeatureCollection"; features: Shape[]; credit?: string };
 
 const W = 960;
 const H = 500;
-/** Shapes for these countries draw regions instead of town bubbles when zoomed in. */
-const REGION_SHAPES: Record<string, string> = { GH: "/geo/gh-regions.json" };
+const MAX_ZOOM = 80;
+
+type View = { k: number; x: number; y: number; animate: boolean };
 
 const shapeCache = new Map<string, Promise<Shapes>>();
 function loadShapes(url: string) {
@@ -71,7 +79,8 @@ export function MemberMap({ report, canSeeMembers }: { report: GeographyReport; 
   const router = useRouter();
   const world = useShapes("/geo/world.json");
   const [focus, setFocus] = useState<string | null>(null); // ISO alpha-2
-  const regionShapes = useShapes(focus ? (REGION_SHAPES[focus] ?? null) : null);
+  const hasRegions = Boolean(focus && world?.features.find((f) => f.id === focus)?.properties.regions);
+  const regionShapes = useShapes(hasRegions ? `/geo/regions/${focus}.json` : null);
   const [hover, setHover] = useState<Hover | null>(null);
 
   const byCode = useMemo(() => new Map(report.countries.map((c) => [c.code, c])), [report.countries]);
@@ -80,6 +89,13 @@ export function MemberMap({ report, canSeeMembers }: { report: GeographyReport; 
   const regions = useMemo(() => report.regions.filter((r) => r.countryCode === focus), [report.regions, focus]);
   const cities = useMemo(() => report.cities.filter((c) => c.countryCode === focus), [report.cities, focus]);
   const regionByKey = useMemo(() => new Map(regions.map((r) => [regionKey(r.name), r])), [regions]);
+  // Our region names come from another dataset than the shapes; some don't line up.
+  const unmatched = useMemo(() => {
+    if (!regionShapes) return [];
+    const keys = new Set(regionShapes.features.map((f) => regionKey(f.properties.name)));
+    return regions.filter((r) => !keys.has(regionKey(r.name)));
+  }, [regionShapes, regions]);
+  const showTowns = Boolean(focus) && (!hasRegions || unmatched.length > 0);
   const maxRegion = regions[0]?.count ?? 0;
   const maxCity = cities[0]?.count ?? 0;
 
@@ -89,14 +105,72 @@ export function MemberMap({ report, canSeeMembers }: { report: GeographyReport; 
     return { projection, path: geoPath(projection) };
   }, [world]);
 
-  // Zoom: scale/translate the whole group onto the focused country's bounds.
-  const zoom = useMemo(() => {
+  // Clicking a country fits the view to its bounds (animated)…
+  const fit = useMemo(() => {
     const shape = focus && world?.features.find((f) => f.id === focus);
     if (!shape) return { k: 1, x: 0, y: 0 };
     const [[x0, y0], [x1, y1]] = path.bounds(shape.geometry);
     const k = Math.min(40, 0.85 / Math.max((x1 - x0) / W, (y1 - y0) / H));
     return { k, x: W / 2 - (k * (x0 + x1)) / 2, y: H / 2 - (k * (y0 + y1)) / 2 };
   }, [focus, world, path]);
+  const [view, setView] = useState<View>({ k: 1, x: 0, y: 0, animate: true });
+  // A new focus moves the view to its fit (state adjusted during render, not in an effect).
+  const [fitted, setFitted] = useState(fit);
+  if (fitted !== fit) {
+    setFitted(fit);
+    setView({ ...fit, animate: true });
+  }
+
+  // …and pinch / ⌘-scroll / the buttons zoom around a point, dragging pans.
+  const svgRef = useRef<SVGSVGElement>(null);
+  const toSvg = (clientX: number, clientY: number) => {
+    const box = svgRef.current!.getBoundingClientRect();
+    return [((clientX - box.left) * W) / box.width, ((clientY - box.top) * H) / box.height] as const;
+  };
+  const zoomAt = (factor: number, cx: number, cy: number, animate: boolean) =>
+    setView((v) => {
+      const k = Math.min(MAX_ZOOM, Math.max(1, v.k * factor));
+      return { k, x: cx - ((cx - v.x) * k) / v.k, y: cy - ((cy - v.y) * k) / v.k, animate };
+    });
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    // Plain scrolling keeps scrolling the page; trackpad pinch arrives as ctrl+wheel.
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const [cx, cy] = toSvg(e.clientX, e.clientY);
+      zoomAt(Math.exp(-e.deltaY * 0.01), cx, cy, false);
+    };
+    svg.addEventListener("wheel", onWheel, { passive: false });
+    return () => svg.removeEventListener("wheel", onWheel);
+  }, [world]);
+  const drag = useRef<{ x: number; y: number; vx: number; vy: number; moved: boolean } | null>(null);
+  const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.button !== 0) return;
+    drag.current = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false };
+  };
+  const onPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) return;
+    if (!d.moved) {
+      d.moved = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setHover(null);
+    }
+    const scale = W / e.currentTarget.getBoundingClientRect().width;
+    setView((v) => ({ ...v, x: d.vx + (e.clientX - d.x) * scale, y: d.vy + (e.clientY - d.y) * scale, animate: false }));
+  };
+  const endDrag = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (drag.current?.moved) e.currentTarget.releasePointerCapture(e.pointerId);
+    // Keep `moved` until the click that follows a drag has been swallowed.
+    setTimeout(() => (drag.current = null));
+  };
+  const resetView = () => {
+    setFocus(null);
+    setView({ k: 1, x: 0, y: 0, animate: true });
+  };
 
   const point = (e: React.MouseEvent) => {
     const box = e.currentTarget.closest("[data-map]")!.getBoundingClientRect();
@@ -121,7 +195,7 @@ export function MemberMap({ report, canSeeMembers }: { report: GeographyReport; 
             <nav className="flex items-center gap-1 text-sm" aria-label="Map level">
               <button
                 type="button"
-                onClick={() => setFocus(null)}
+                onClick={resetView}
                 className={cn("rounded px-1.5 py-0.5", focus ? "text-muted-foreground hover:text-foreground" : "font-medium")}
               >
                 World
@@ -145,12 +219,24 @@ export function MemberMap({ report, canSeeMembers }: { report: GeographyReport; 
           </div>
 
           <div data-map className="relative" onMouseLeave={() => setHover(null)}>
-            <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Members by country">
-              <rect width={W} height={H} fill="transparent" onClick={() => setFocus(null)} />
+            <svg
+              ref={svgRef}
+              viewBox={`0 0 ${W} ${H}`}
+              className="h-auto w-full cursor-grab select-none active:cursor-grabbing"
+              role="img"
+              aria-label="Members by country"
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onPointerUp={endDrag}
+              onPointerCancel={endDrag}
+              // A drag ends in a click; don't let it zoom into whatever is under the pointer.
+              onClickCapture={(e) => drag.current?.moved && e.stopPropagation()}
+            >
+              <rect width={W} height={H} fill="transparent" onClick={resetView} />
               <g
                 style={{
-                  transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.k})`,
-                  transition: "transform 600ms cubic-bezier(0.22, 1, 0.36, 1)",
+                  transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`,
+                  transition: view.animate ? "transform 600ms cubic-bezier(0.22, 1, 0.36, 1)" : undefined,
                 }}
               >
                 {world?.features.map((f) => {
@@ -196,15 +282,14 @@ export function MemberMap({ report, canSeeMembers }: { report: GeographyReport; 
                       vectorEffect="non-scaling-stroke"
                       className={cn(href && "cursor-pointer hover:opacity-80")}
                       onMouseMove={(e) =>
-                        setHover({ title: f.properties.name, count, hint: href && "Click to view members", ...point(e) })
+                        setHover({ title: r?.name ?? f.properties.name, count, hint: href && "Click to view members", ...point(e) })
                       }
                       onClick={() => href && router.push(href)}
                     />
                   );
                 })}
 
-                {focus &&
-                  !REGION_SHAPES[focus] &&
+                {showTowns &&
                   cities.map((c) => {
                     const xy = projection([c.lng, c.lat]);
                     if (!xy) return null;
@@ -213,7 +298,7 @@ export function MemberMap({ report, canSeeMembers }: { report: GeographyReport; 
                         key={c.id}
                         cx={xy[0]}
                         cy={xy[1]}
-                        r={(3 + 9 * Math.sqrt(c.count / (maxCity || 1))) / zoom.k}
+                        r={(3 + 9 * Math.sqrt(c.count / (maxCity || 1))) / view.k}
                         fill="var(--chart-3)"
                         fillOpacity={0.7}
                         stroke="var(--card)"
@@ -225,6 +310,28 @@ export function MemberMap({ report, canSeeMembers }: { report: GeographyReport; 
                   })}
               </g>
             </svg>
+
+            <div className="absolute right-2 top-2 flex flex-col overflow-hidden rounded-md border bg-card shadow-sm">
+              {[
+                { label: "Zoom in", icon: Plus, run: () => zoomAt(1.6, W / 2, H / 2, true) },
+                { label: "Zoom out", icon: Minus, run: () => zoomAt(1 / 1.6, W / 2, H / 2, true) },
+                { label: "Reset map", icon: Maximize2, run: resetView },
+              ].map(({ label, icon: Icon, run }) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={run}
+                  aria-label={label}
+                  title={label}
+                  className="grid h-7 w-7 place-items-center border-b text-muted-foreground last:border-b-0 hover:bg-accent hover:text-foreground"
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                </button>
+              ))}
+            </div>
+            <p className="pointer-events-none absolute bottom-1 left-2 text-[11px] text-muted-foreground">
+              Pinch or ⌘/Ctrl + scroll to zoom · drag to move
+            </p>
 
             {!world && (
               <div className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">Loading map…</div>
@@ -244,14 +351,16 @@ export function MemberMap({ report, canSeeMembers }: { report: GeographyReport; 
             )}
           </div>
 
-          {focus && !REGION_SHAPES[focus] && (
+          {showTowns && (
             <p className="text-xs text-muted-foreground">
               Bubbles are towns members picked; {plural(country ? country.count - cities.reduce((s, c) => s + c.count, 0) : 0)}{" "}
               here didn&apos;t pick a town.
+              {unmatched.length > 0 &&
+                ` No map shape for ${unmatched.map((r) => r.name).join(", ")}: listed on the right only.`}
             </p>
           )}
-          {focus && REGION_SHAPES[focus] && (
-            <p className="text-xs text-muted-foreground">Region boundaries: geoBoundaries (CC BY-SA 2.0, © OpenStreetMap).</p>
+          {regionShapes?.credit && (
+            <p className="text-xs text-muted-foreground">Region boundaries: {regionShapes.credit}.</p>
           )}
         </CardContent>
       </Card>

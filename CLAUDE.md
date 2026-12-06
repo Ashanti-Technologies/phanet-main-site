@@ -61,7 +61,7 @@ The system prompt in `src/lib/elim.ts` (shared by the website chat and the Whats
 
 ### Analytics
 
-`/admin/analytics/*` (was Reports; `/admin/reports/*` redirects) is gated on `read Report`; permission keys stay `reports.view`/`reports.export`. Data comes from `src/lib/reports.ts`. The Geography map counts only linked locations (`countryId`/`regionId`/`cityId`, never the text `country` column, which defaults to "Ghana") and shows counts only, never individual people. Map shapes are static files in `public/geo/`, built by `pnpm tsx scripts/build-geo.ts`. Only Ghana has region shapes (`REGION_SHAPES` in `member-map.tsx`); other countries show town bubbles. Self-check: `pnpm tsx scripts/geo-analytics-check.ts`.
+`/admin/analytics/*` (was Reports; `/admin/reports/*` redirects) is gated on `read Report`; permission keys stay `reports.view`/`reports.export`. Data comes from `src/lib/reports.ts`. The Geography map counts only linked locations (`countryId`/`regionId`/`cityId`, never the text `country` column, which defaults to "Ghana") and shows counts only, never individual people. Map shapes are static files in `public/geo/`, built by `pnpm tsx scripts/build-geo.ts`. Each country zooms to its first-level regions (`public/geo/regions/XX.json`, geoBoundaries, credit shown on the map). Region names are matched with `regionKey`; members in regions without a matching shape show as town bubbles. Self-check: `pnpm tsx scripts/geo-analytics-check.ts`.
 
 ### Automatic messages
 

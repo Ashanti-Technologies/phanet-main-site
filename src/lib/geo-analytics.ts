@@ -57,12 +57,21 @@ export function geographyOf(members: GeoMember[]): GeographyReport {
   };
 }
 
-/** "Greater Accra Region" and "greater accra" both become "greater accra". */
+/** Words that only say what kind of area it is ("Western Cape Province"). */
+const AREA_WORDS = /\b(region|province|state|county|district|governorate|prefecture|department|oblast|territory)\b/g;
+
+/**
+ * Matching key for region names from different datasets:
+ * "Greater Accra Region" → "greater accra", "Québec" → "quebec".
+ */
 export const regionKey = (name: string) =>
   name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
-    .replace(/\bregion\b/g, "")
     .replace(/[^a-z]+/g, " ")
+    .replace(AREA_WORDS, "")
+    .replace(/\s+/g, " ")
     .trim();
 
 /** 🇬🇭 from "GH". */

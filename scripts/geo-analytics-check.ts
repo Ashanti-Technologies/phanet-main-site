@@ -3,7 +3,7 @@
  * Pure logic plus the committed Ghana shapes; no database.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { geoArea, type GeoPermissibleObjects } from "d3-geo";
 import { flag, geographyOf, regionKey } from "../src/lib/geo-analytics";
 
@@ -27,6 +27,8 @@ assert.deepEqual(report.cities.map((c) => [c.name, c.countryCode, c.count]), [["
 
 assert.equal(regionKey("Greater Accra Region"), regionKey("greater accra"));
 assert.equal(regionKey("Bono-East"), regionKey("Bono East"));
+assert.equal(regionKey("Québec"), regionKey("Quebec"));
+assert.equal(regionKey("Western Cape Province"), regionKey("Western Cape"));
 assert.equal(flag("GH"), "🇬🇭");
 assert.equal(flag("-99"), "");
 
@@ -37,14 +39,16 @@ const dbRegions = readFileSync("regions_rows.csv", "utf8")
   .filter((line) => line.split(",")[1] === GHANA_ID)
   .map((line) => line.split(",")[2]);
 const shapes = new Set(
-  (JSON.parse(readFileSync("public/geo/gh-regions.json", "utf8")) as { features: { properties: { name: string } }[] })
+  (JSON.parse(readFileSync("public/geo/regions/GH.json", "utf8")) as { features: { properties: { name: string } }[] })
     .features.map((f) => regionKey(f.properties.name)),
 );
 assert.equal(dbRegions.length, 16);
 for (const name of dbRegions) assert.ok(shapes.has(regionKey(name)), `No shape for Ghana region "${name}"`);
 
 // Every shape is wound the way d3-geo expects (else it fills the whole globe).
-for (const file of ["public/geo/gh-regions.json", "public/geo/world.json"]) {
+const regionFiles = readdirSync("public/geo/regions").map((f) => `public/geo/regions/${f}`);
+assert.ok(regionFiles.length > 150, `only ${regionFiles.length} region files`);
+for (const file of [...regionFiles, "public/geo/world.json"]) {
   const { features } = JSON.parse(readFileSync(file, "utf8")) as { features: { id: string; geometry: GeoPermissibleObjects }[] };
   for (const f of features) assert.ok(geoArea(f.geometry) < 2 * Math.PI, `${file}: ${f.id} is wound inside-out`);
 }
@@ -53,5 +57,9 @@ for (const file of ["public/geo/gh-regions.json", "public/geo/world.json"]) {
 const world = JSON.parse(readFileSync("public/geo/world.json", "utf8")) as { features: { id: string }[] };
 assert.ok(world.features.some((f) => f.id === "GH"), "world.json has no GH");
 assert.ok(world.features.every((f) => /^[A-Z]{2}$|^-99$/.test(f.id)), "world.json ids must be ISO alpha-2");
+
+const withRegions = (JSON.parse(readFileSync("public/geo/world.json", "utf8")) as { features: { id: string; properties: { regions?: boolean } }[] })
+  .features.filter((f) => f.properties.regions);
+for (const f of withRegions) assert.ok(regionFiles.includes(`public/geo/regions/${f.id}.json`), `${f.id}: flagged but no file`);
 
 console.log("geo-analytics-check: ok");
