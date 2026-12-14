@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/database";
 import { requireAdmin, requirePermission } from "@/lib/auth-guard";
+import { logAudit } from "@/lib/audit";
 import {
   projectCreateSchema,
   projectUpdateSchema,
@@ -112,6 +113,7 @@ export async function createProject(data: ProjectCreateInput) {
       status: validated.status || "ACTIVE",
     },
   });
+  await logAudit({ action: "project.create", subject: "Project", subjectId: project.id, meta: { title: project.title, targetAmount: validated.targetAmount } });
 
   revalidatePath("/admin/projects");
   revalidatePath("/projects");
@@ -141,6 +143,7 @@ export async function updateProject(data: ProjectUpdateInput) {
       ...(updateData.status && { status: updateData.status }),
     },
   });
+  await logAudit({ action: "project.update", subject: "Project", subjectId: id, meta: updateData });
 
   revalidatePath("/admin/projects");
   revalidatePath(`/admin/projects/${id}`);
@@ -157,9 +160,10 @@ export async function deleteProject(id: string) {
   await requireAdmin();
   await requirePermission("delete", "Project");
 
-  await prisma.project.delete({
+  const deleted = await prisma.project.delete({
     where: { id },
   });
+  await logAudit({ action: "project.delete", subject: "Project", subjectId: id, meta: { title: deleted.title } });
 
   revalidatePath("/admin/projects");
   revalidatePath("/projects");
@@ -180,6 +184,7 @@ export async function updateProjectStatus(data: ProjectStatusInput) {
     where: { id: validated.id },
     data: { status: validated.status },
   });
+  await logAudit({ action: "project.status", subject: "Project", subjectId: validated.id, meta: { status: validated.status } });
 
   revalidatePath("/admin/projects");
   revalidatePath(`/admin/projects/${validated.id}`);

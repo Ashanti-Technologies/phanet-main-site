@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/database";
 import { requirePermission } from "@/lib/auth-guard";
+import { logAudit } from "@/lib/audit";
 import {
   churchUnitCreateSchema,
   churchUnitUpdateSchema,
@@ -42,6 +43,7 @@ export async function createChurchUnit(data: ChurchUnitCreateInput) {
     },
   });
 
+  await logAudit({ action: "church_unit.create", subject: "ChurchUnit", subjectId: churchUnit.id, meta: { name: churchUnit.name, kind: churchUnit.kind } });
   revalidatePath("/admin/settings/church-units");
 
   return { success: true, churchUnit };
@@ -68,6 +70,7 @@ export async function updateChurchUnit(data: ChurchUnitUpdateInput) {
     },
   });
 
+  await logAudit({ action: "church_unit.update", subject: "ChurchUnit", subjectId: id, meta: updateData });
   revalidatePath("/admin/settings/church-units");
   revalidatePath("/new-here"); // chapter list on the guest form
 
@@ -80,9 +83,10 @@ export async function updateChurchUnit(data: ChurchUnitUpdateInput) {
 export async function deleteChurchUnit(id: string) {
   await requirePermission("delete", "ChurchUnit");
 
-  await prisma.churchUnitOption.delete({
+  const deleted = await prisma.churchUnitOption.delete({
     where: { id },
   });
+  await logAudit({ action: "church_unit.delete", subject: "ChurchUnit", subjectId: id, meta: { name: deleted.name } });
 
   revalidatePath("/admin/settings/church-units");
 
@@ -103,6 +107,7 @@ export async function reorderChurchUnits(orderedIds: string[]) {
       })
     )
   );
+  await logAudit({ action: "church_unit.reorder", subject: "ChurchUnit", meta: { orderedIds } });
 
   revalidatePath("/admin/settings/church-units");
 

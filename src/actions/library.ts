@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/database";
 import { requirePermission } from "@/lib/auth-guard";
+import { logAudit } from "@/lib/audit";
 import { log } from "@/lib/logger";
 import { cloudinary, LIBRARY_FOLDER, PDF_DELIVERY_TYPE, slugify } from "@/lib/library";
 import {
@@ -81,6 +82,7 @@ export async function saveAuthor(input: AuthorUpsertInput) {
           slug: await uniqueSlug(data.name, async (slug) => !!(await prisma.author.findUnique({ where: { slug } }))),
         },
       });
+  await logAudit({ action: data.id ? "author.update" : "author.create", subject: "Publication", subjectId: author.id, meta: { name: author.name } });
   revalidateLibrary();
   return { success: true, data: author };
 }
@@ -89,7 +91,8 @@ export async function deleteAuthor(id: string) {
   await requirePermission("delete", "Publication");
   const books = await prisma.publication.count({ where: { authorId: id } });
   if (books > 0) throw new Error(`Move or delete this author's ${books} book(s) first.`);
-  await prisma.author.delete({ where: { id } });
+  const author = await prisma.author.delete({ where: { id } });
+  await logAudit({ action: "author.delete", subject: "Publication", subjectId: id, meta: { name: author.name } });
   revalidateLibrary();
   return { success: true };
 }
@@ -145,6 +148,7 @@ export async function savePublication(input: PublicationUpsertInput) {
         },
       });
 
+  await logAudit({ action: data.id ? "publication.update" : "publication.create", subject: "Publication", subjectId: pub.id, meta: { title: pub.title, status: pub.status, access: pub.access } });
   if (previous?.pdfPublicId && previous.pdfPublicId !== pub.pdfPublicId) await destroyPdf(previous.pdfPublicId);
   revalidateLibrary(pub.slug);
   return { success: true, data: { id: pub.id, slug: pub.slug } };
@@ -153,6 +157,7 @@ export async function savePublication(input: PublicationUpsertInput) {
 export async function deletePublication(id: string) {
   await requirePermission("delete", "Publication");
   const pub = await prisma.publication.delete({ where: { id } });
+  await logAudit({ action: "publication.delete", subject: "Publication", subjectId: id, meta: { title: pub.title } });
   if (pub.pdfPublicId) await destroyPdf(pub.pdfPublicId);
   revalidateLibrary(pub.slug);
   return { success: true };

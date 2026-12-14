@@ -14,7 +14,8 @@ export interface AuditLogInput {
 
 /**
  * Append a row to the audit log. Failures are swallowed (logged) — auditing
- * must never block the action being audited.
+ * must never block the action being audited. `meta` is shown raw to holders of
+ * `audit.view` on /admin/settings/audit: never put member contact fields in it.
  */
 export async function logAudit(input: AuditLogInput): Promise<void> {
   let actorId = input.actorId;

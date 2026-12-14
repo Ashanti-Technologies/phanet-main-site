@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/database";
 import { requirePermission } from "@/lib/auth-guard";
+import { logAudit } from "@/lib/audit";
 import {
   contentPageUpsertSchema,
   eventUpsertSchema,
@@ -187,6 +188,7 @@ export async function saveEvent(
     throw err;
   }
 
+  await logAudit({ action: data.id ? "event.update" : "event.create", subject: "Event", subjectId: event.id, meta: { title: data.title, status: data.status } });
   revalidatePath("/admin/content/events");
   revalidatePath(`/admin/content/events/${event.id}`);
   revalidatePath("/events");
@@ -198,6 +200,7 @@ export async function saveEvent(
 export async function deleteEvent(id: string) {
   await requirePermission("delete", "Event");
   const event = await prisma.event.delete({ where: { id } });
+  await logAudit({ action: "event.delete", subject: "Event", subjectId: id, meta: { title: event.title } });
   revalidatePath("/admin/content/events");
   revalidatePath("/events");
   revalidatePath(`/events/${event.slug}`);
@@ -235,6 +238,7 @@ export async function saveContentPage(input: ContentPageUpsertInput) {
   const page = data.id
     ? await prisma.contentPage.update({ where: { id: data.id }, data: payload })
     : await prisma.contentPage.create({ data: payload });
+  await logAudit({ action: data.id ? "content_page.update" : "content_page.create", subject: "ContentPage", subjectId: page.id, meta: { slug: page.slug, status: page.status } });
 
   revalidatePath("/admin/content/pages");
   revalidatePath(`/${page.slug}`);
@@ -244,6 +248,7 @@ export async function saveContentPage(input: ContentPageUpsertInput) {
 export async function deleteContentPage(id: string) {
   await requirePermission("delete", "ContentPage");
   const page = await prisma.contentPage.delete({ where: { id } });
+  await logAudit({ action: "content_page.delete", subject: "ContentPage", subjectId: id, meta: { slug: page.slug } });
   revalidatePath("/admin/content/pages");
   revalidatePath(`/${page.slug}`);
   return { success: true, data: page };
@@ -278,6 +283,7 @@ export async function saveHomepageSection(input: HomepageSectionUpsertInput) {
         data: payload,
       })
     : await prisma.homepageSection.create({ data: payload });
+  await logAudit({ action: data.id ? "homepage_section.update" : "homepage_section.create", subject: "HomepageSection", subjectId: section.id, meta: { key: section.key, status: section.status } });
 
   revalidatePath("/admin/content/homepage");
   revalidatePath("/");
@@ -288,6 +294,7 @@ export async function saveHomepageSection(input: HomepageSectionUpsertInput) {
 export async function deleteHomepageSection(id: string) {
   await requirePermission("delete", "HomepageSection");
   const section = await prisma.homepageSection.delete({ where: { id } });
+  await logAudit({ action: "homepage_section.delete", subject: "HomepageSection", subjectId: id, meta: { key: section.key } });
   revalidatePath("/admin/content/homepage");
   revalidatePath("/");
   revalidatePath("/new-here");
@@ -314,13 +321,15 @@ export async function saveTestimonial(input: TestimonialUpsertInput) {
   const testimonial = data.id
     ? await prisma.testimonial.update({ where: { id: data.id }, data: payload })
     : await prisma.testimonial.create({ data: payload });
+  await logAudit({ action: data.id ? "testimonial.update" : "testimonial.create", subject: "Testimonial", subjectId: testimonial.id, meta: { name: testimonial.name, status: testimonial.status } });
   revalidateTestimonials();
   return { success: true, data: testimonial };
 }
 
 export async function deleteTestimonial(id: string) {
   await requirePermission("delete", "Testimonial");
-  await prisma.testimonial.delete({ where: { id } });
+  const testimonial = await prisma.testimonial.delete({ where: { id } });
+  await logAudit({ action: "testimonial.delete", subject: "Testimonial", subjectId: id, meta: { name: testimonial.name } });
   revalidateTestimonials();
   return { success: true };
 }
@@ -354,6 +363,7 @@ export async function saveSermonFeature(input: SermonFeatureUpsertInput) {
   const sermon = data.id
     ? await prisma.sermonFeature.update({ where: { id: data.id }, data: payload })
     : await prisma.sermonFeature.create({ data: payload });
+  await logAudit({ action: data.id ? "sermon.update" : "sermon.create", subject: "Sermon", subjectId: sermon.id, meta: { title: sermon.title, status: sermon.status } });
 
   revalidatePath("/admin/content/sermons");
   revalidatePath("/messages");
@@ -364,6 +374,7 @@ export async function saveSermonFeature(input: SermonFeatureUpsertInput) {
 export async function deleteSermonFeature(id: string) {
   await requirePermission("delete", "Sermon");
   const sermon = await prisma.sermonFeature.delete({ where: { id } });
+  await logAudit({ action: "sermon.delete", subject: "Sermon", subjectId: id, meta: { title: sermon.title } });
   revalidatePath("/admin/content/sermons");
   revalidatePath("/messages");
   revalidatePath("/");
@@ -391,6 +402,7 @@ export async function createMediaAsset(input: MediaAssetCreateInput) {
       ownerId: emptyToNull(data.ownerId),
     },
   });
+  await logAudit({ action: "media_asset.save", subject: "MediaAsset", subjectId: media.id, meta: { publicId: media.publicId } });
 
   return { success: true, data: media };
 }

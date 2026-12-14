@@ -234,6 +234,13 @@ export function CommandPalette({ allowed }: { allowed: string[] }) {
           onSelect: go("/admin/settings/church-units"),
           keywords: ["settings"],
         },
+        {
+          label: "Audit log",
+          icon: <Settings className="h-4 w-4" />,
+          href: "/admin/settings/audit",
+          onSelect: go("/admin/settings/audit"),
+          keywords: ["history", "activity", "changes", "who"],
+        },
       ],
     },
     {

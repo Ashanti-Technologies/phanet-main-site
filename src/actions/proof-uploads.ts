@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/database";
 import { requireAdmin, requirePermission } from "@/lib/auth-guard";
+import { logAudit } from "@/lib/audit";
 import {
   proofUploadCreateSchema,
   type ProofUploadCreateInput,
@@ -35,6 +36,7 @@ export async function createProofUpload(data: ProofUploadCreateInput) {
       note: validated.note || null,
     },
   });
+  await logAudit({ action: "proof_upload.create", subject: "ProofUpload", subjectId: proof.id, meta: { projectId: validated.projectId } });
 
   revalidatePath(`/admin/projects/${validated.projectId}/proofs`);
   revalidatePath(`/projects/${validated.projectId}`);
@@ -52,6 +54,7 @@ export async function deleteProofUpload(id: string) {
   const proof = await prisma.proofUpload.delete({
     where: { id },
   });
+  await logAudit({ action: "proof_upload.delete", subject: "ProofUpload", subjectId: id, meta: { projectId: proof.projectId } });
 
   revalidatePath(`/admin/projects/${proof.projectId}/proofs`);
   revalidatePath(`/projects/${proof.projectId}`);

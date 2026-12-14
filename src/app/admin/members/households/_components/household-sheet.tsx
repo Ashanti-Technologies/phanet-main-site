@@ -185,7 +185,7 @@ export function HouseholdSheet({
                       <Trash2 className="h-4 w-4 text-destructive" />
                     </Button>
                   }
-                  title={`Delete the ${row.name} household?`}
+                  title={`Delete ${row.name}?`}
                   description="Its members are kept but become unassigned."
                   confirmLabel="Delete household"
                   onConfirm={async () => {

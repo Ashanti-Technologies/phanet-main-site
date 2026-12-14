@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/database";
 import { requirePermission } from "@/lib/auth-guard";
+import { logAudit } from "@/lib/audit";
 import {
   prayerRequestUpdateSchema,
   type PrayerRequestUpdateInput,
@@ -27,6 +28,7 @@ export async function updatePrayerRequest(input: PrayerRequestUpdateInput) {
       archivedAt: data.status === "ARCHIVED" ? now : undefined,
     },
   });
+  await logAudit({ action: "prayer_request.update", subject: "PrayerRequest", subjectId: prayer.id, meta: { status: data.status } });
 
   revalidatePath("/admin/prayer-requests");
   return { success: true, data: prayer };
@@ -35,6 +37,7 @@ export async function updatePrayerRequest(input: PrayerRequestUpdateInput) {
 export async function deletePrayerRequest(id: string) {
   await requirePermission("delete", "PrayerRequest");
   const prayer = await prisma.prayerRequest.delete({ where: { id } });
+  await logAudit({ action: "prayer_request.delete", subject: "PrayerRequest", subjectId: id });
   revalidatePath("/admin/prayer-requests");
   return { success: true, data: prayer };
 }

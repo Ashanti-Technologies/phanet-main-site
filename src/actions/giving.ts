@@ -10,6 +10,7 @@ import { PROJECTS_FUND_ID } from "@/lib/finance-ledger";
 import { checkout, CheckoutError as GivingError } from "@/lib/payments/checkout";
 import { giveSchema, type GiveInput } from "@/lib/schemas/finance.schema";
 import { giftDay } from "@/lib/recurring";
+import { logAudit } from "@/lib/audit";
 
 
 type Result = { ok: true; redirectUrl: string } | { ok: false; error: string };
@@ -79,6 +80,7 @@ export async function startMonthlyGiving(input: GiveInput): Promise<Result> {
         dayOfMonth: giftDay(new Date()),
       },
     });
+    await logAudit({ action: "recurring_gift.create", subject: "Income", subjectId: gift.id, actorId: session.user.id, meta: { fundId: fund.id, amount: data.amount } });
     return checkout({
       amount,
       fundId: fund.id,
@@ -100,6 +102,7 @@ export async function cancelMyRecurringGift(id: string) {
     data: { status: "CANCELLED", cancelledAt: new Date(), nextChargeAt: null, authorizationCode: null },
   });
   if (count === 0) throw new Error("Monthly gift not found");
+  await logAudit({ action: "recurring_gift.cancel_own", subject: "Income", subjectId: id, actorId: session.user.id });
   revalidatePath("/me/giving");
   return { success: true };
 }

@@ -1,6 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Edit, Mail, Phone, MapPin } from "lucide-react";
+import {
+  ArrowLeft,
+  CalendarDays,
+  ChevronRight,
+  Home,
+  Mail,
+  MapPin,
+  MessageCircle,
+  Pencil,
+  Phone,
+  type LucideIcon,
+} from "lucide-react";
 import { getMemberById } from "@/actions/members";
 import {
   getMemberPastoralCare,
@@ -22,12 +33,9 @@ import {
   CardHeader,
   CardTitle,
 } from "@/app/components/ui/card";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/app/components/ui/tabs";
+import { TabsContent } from "@/app/components/animate-ui/components/animate/tabs";
+import { StatusBadge, humanize } from "@/app/admin/_components/status-badge";
+import { EventTabs, type EventTab } from "@/app/admin/content/events/[id]/_components/event-tabs";
 import { MemberActions } from "./_components/member-actions";
 import { PastoralCareTabs } from "./_components/pastoral-care-tabs";
 import { DuplicateMembers, type DuplicateRow } from "./_components/duplicate-members";
@@ -45,21 +53,26 @@ function initials(name: string) {
   );
 }
 
-function fmtDate(d: Date | null) {
-  if (!d) return "—";
-  return new Date(d).toLocaleDateString("en-US", {
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  });
+function fmtDate(d: Date) {
+  return new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+}
+
+function age(dob: Date) {
+  const now = new Date();
+  const d = new Date(dob);
+  const birthdayPassed =
+    now.getMonth() > d.getMonth() || (now.getMonth() === d.getMonth() && now.getDate() >= d.getDate());
+  return now.getFullYear() - d.getFullYear() - (birthdayPassed ? 0 : 1);
 }
 
 function fmtEnum(v: string | null | undefined) {
-  if (!v) return "—";
-  return v
-    .split("_")
-    .map((part) => part.charAt(0) + part.slice(1).toLowerCase())
-    .join(" ");
+  return v ? humanize(v) : null;
+}
+
+type FieldRow = readonly [label: string, value: React.ReactNode];
+
+function filled(rows: FieldRow[]) {
+  return rows.filter(([, v]) => v !== null && v !== undefined && v !== "" && v !== false);
 }
 
 export default async function MemberDetailPage({
@@ -150,61 +163,176 @@ export default async function MemberDetailPage({
     permissions: pastoral.permissions,
   };
 
+  const name = member.preferredName || member.fullName;
+  const openTasks = pastoral.tasks.filter((t) => t.status === "OPEN").length;
+  const count = (n: number) => (n ? String(n) : undefined);
+  const tabs: EventTab[] = [
+    { value: "profile", label: "Profile" },
+    { value: "visitations", label: "Visitations", badge: count(pastoral.visitations.length) },
+    { value: "tasks", label: "Tasks", badge: openTasks ? `${openTasks} open` : undefined, attention: openTasks > 0 },
+    { value: "notes", label: "Notes", badge: count(pastoral.notes.length) },
+    { value: "prayers", label: "Prayer", badge: count(prayerMatches.length) },
+    { value: "giving", label: "Giving", badge: count(commitments.length) },
+  ];
+
+  // Only filled-in fields are shown; a wall of dashes hides what's there.
+  const personal = filled([
+    ["Born", member.dob && `${fmtDate(member.dob)} (age ${age(member.dob)})`],
+    ["Gender", member.gender && humanize(member.gender)],
+    ["Marital status", member.maritalStatus && humanize(member.maritalStatus)],
+    ["Occupation", member.occupation],
+  ]);
+  const milestones = (
+    [
+      ["Saved", member.salvationDate],
+      ["Baptised", member.baptismDate],
+      ["Married", member.weddingAnniversary],
+      ["Joined PHANET", member.joinDate],
+    ] satisfies [string, Date | null][]
+  )
+    .flatMap(([label, date]) => (date ? [{ label, date }] : []))
+    .sort((a, b) => +a.date - +b.date);
+  const p = member.phanetProfile;
+  const phanetGroups = p
+    ? (
+        [
+          [
+            "Chapter",
+            filled([
+              ["Chapter", fmtEnum(p.regionalChapter)],
+              ["Life stage", fmtEnum(p.lifeStage)],
+              ["Professional track", fmtEnum(p.professionalTrack)],
+              ["Organisation", p.organizationName],
+              ["Department", p.departmentText],
+              ["National role", p.nationalRole],
+            ]),
+          ],
+          [
+            "Tertiary",
+            filled([
+              ["Institution", p.tertiaryInstitution],
+              ["Programme", p.tertiaryProgramme],
+              ["Year", p.tertiaryYear],
+              ["Residence", p.tertiaryResidence],
+              ["Chapter role", fmtEnum(p.tertiaryChapterRole)],
+              ["Executive role", p.tertiaryExecutiveRole],
+            ]),
+          ],
+          [
+            "Senior high",
+            filled([
+              ["School", p.shsName],
+              ["Programme", p.shsProgramme],
+              ["Year", p.shsYear],
+              ["Chapter role", fmtEnum(p.shsChapterRole)],
+              ["Executive role", p.shsExecutiveRole],
+            ]),
+          ],
+          [
+            "Other",
+            filled([
+              ["Overseas programme", p.overseasProgramme],
+              ["Campus ministry", p.campusMinistryInvolvement],
+              [
+                "Emergency contact",
+                [p.emergencyContactName, p.emergencyContactPhone].filter(Boolean).join(" · "),
+              ],
+            ]),
+          ],
+        ] as const
+      ).filter(([, rows]) => rows.length > 0)
+    : [];
+  const address = [
+    member.addressLine,
+    member.city,
+    member.regionRef?.name ?? member.region,
+    member.countryRef?.name ?? member.country,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const waDigits = member.whatsapp?.replace(/\D/g, "");
+
   return (
     <div className="space-y-6">
-      <div className="flex items-start gap-4">
-        <Avatar className="h-16 w-16">
-          {member.photoUrl ? (
-            <AvatarImage src={member.photoUrl} alt={member.fullName} />
-          ) : null}
-          <AvatarFallback className="text-sm bg-muted text-muted-foreground">
-            {initials(member.fullName)}
-          </AvatarFallback>
-        </Avatar>
-        <div className="flex-1 min-w-0">
-          <h1 className="text-3xl font-semibold tracking-tight">
-            {member.preferredName || member.fullName}
-          </h1>
-          {member.preferredName && (
-            <p className="text-sm text-muted-foreground">{member.fullName}</p>
-          )}
-          <div className="flex flex-wrap items-center gap-2 mt-2">
-            <Badge variant="outline">{member.status}</Badge>
-            {member.units.map((u) => (
-              <Badge key={u.unitId} variant="outline">
-                {u.unit.name}
-              </Badge>
-            ))}
-            {member.tags.map((t) => (
-              <Badge key={t.tagId} variant="secondary">
-                {t.tag.label}
-              </Badge>
-            ))}
+      <div className="space-y-4">
+        <Link
+          href="/admin/members"
+          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Members
+        </Link>
+
+        <div aria-hidden className="h-24 rounded-xl bg-midnight-green sm:h-32" />
+
+        <div className="flex flex-wrap items-start gap-x-5 gap-y-4 px-1">
+          <Avatar className="relative z-10 -mt-14 size-24 shrink-0 shadow-sm ring-4 ring-background sm:-mt-16">
+            {member.photoUrl ? <AvatarImage src={member.photoUrl} alt={member.fullName} /> : null}
+            <AvatarFallback className="bg-mikado-yellow text-2xl font-semibold text-midnight-green">
+              {initials(member.fullName)}
+            </AvatarFallback>
+          </Avatar>
+
+          <div className="min-w-0 flex-[1_1_16rem] space-y-2">
+            <h1 className="text-2xl font-semibold tracking-tight break-words sm:text-3xl">{name}</h1>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+              {member.preferredName && <span>{member.fullName}</span>}
+              {member.joinDate && (
+                <span className="inline-flex items-center gap-1.5">
+                  <CalendarDays className="h-4 w-4" />
+                  Joined {fmtDate(member.joinDate)}
+                </span>
+              )}
+              {member.household && (
+                <Link
+                  href={`/admin/members/households?open=${member.household.id}`}
+                  className="inline-flex items-center gap-1.5 underline-offset-4 hover:text-foreground hover:underline"
+                >
+                  <Home className="h-4 w-4" />
+                  {member.household.name}
+                </Link>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <StatusBadge status={member.status} />
+              {member.units.map((u) => (
+                <Badge key={u.unitId} variant="secondary">
+                  {u.unit.name}
+                </Badge>
+              ))}
+              {member.tags.map((t) => (
+                <Badge key={t.tagId} variant="outline">
+                  {t.tag.label}
+                </Badge>
+              ))}
+            </div>
           </div>
-        </div>
-        <div className="flex flex-col items-end gap-2">
-          {canEdit && (
-            <Button asChild size="sm">
-              <Link href={`/admin/members/${member.id}/edit`}>
-                <Edit className="h-4 w-4 mr-1.5" /> Edit
-              </Link>
-            </Button>
-          )}
-          <MemberActions
-            memberId={member.id}
-            status={member.status}
-            email={member.email}
-            userId={member.userId}
-            invite={
-              invite
-                ? {
-                    email: invite.email,
-                    expiresAt: invite.expiresAt.toISOString(),
-                    consumedAt: invite.consumedAt?.toISOString() ?? null,
-                  }
-                : null
-            }
-          />
+
+          <div className="flex flex-wrap items-start gap-2">
+            {canEdit && (
+              <Button asChild variant="outline">
+                <Link href={`/admin/members/${member.id}/edit`}>
+                  <Pencil className="mr-2 h-4 w-4" />
+                  Edit
+                </Link>
+              </Button>
+            )}
+            <MemberActions
+              memberId={member.id}
+              status={member.status}
+              email={member.email}
+              userId={member.userId}
+              invite={
+                invite
+                  ? {
+                      email: invite.email,
+                      expiresAt: invite.expiresAt.toISOString(),
+                      consumedAt: invite.consumedAt?.toISOString() ?? null,
+                    }
+                  : null
+              }
+            />
+          </div>
         </div>
       </div>
 
@@ -212,161 +340,171 @@ export default async function MemberDetailPage({
         <DuplicateMembers memberId={member.id} memberName={member.fullName} rows={duplicates} />
       )}
 
-      <Tabs defaultValue="profile" className="space-y-4">
-        <TabsList>
-          <TabsTrigger value="profile">Profile</TabsTrigger>
-          <TabsTrigger value="household">Household</TabsTrigger>
-          <TabsTrigger value="visitations">Visitations</TabsTrigger>
-          <TabsTrigger value="tasks">Tasks</TabsTrigger>
-          <TabsTrigger value="notes">Notes</TabsTrigger>
-          <TabsTrigger value="prayers">Prayer</TabsTrigger>
-          <TabsTrigger value="giving">Giving</TabsTrigger>
-        </TabsList>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <EventTabs tabs={tabs}>
+          <TabsContent value="profile" className="space-y-6">
+            {member.bio && (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">About</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-sm leading-relaxed whitespace-pre-line">{member.bio}</p>
+                </CardContent>
+              </Card>
+            )}
 
-        <TabsContent value="profile" className="space-y-4">
-          {member.bio ? (
+            {(personal.length > 0 || milestones.length > 0) && (
+              <div className="grid gap-6 md:grid-cols-2">
+                {personal.length > 0 && (
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="text-base">Personal</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <Fields rows={personal} />
+                    </CardContent>
+                  </Card>
+                )}
+                {milestones.length > 0 && (
+                  <Card>
+                    <CardHeader>
+                      <CardTitle className="text-base">Journey</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <ol className="space-y-4 border-l border-border pl-5">
+                        {milestones.map(({ label, date }) => (
+                          <li key={label} className="relative">
+                            <span
+                              aria-hidden
+                              className="absolute top-1.5 -left-[1.5625rem] size-2.5 rounded-full bg-primary ring-4 ring-card"
+                            />
+                            <p className="text-sm font-medium">{label}</p>
+                            <p className="text-xs text-muted-foreground">{fmtDate(date)}</p>
+                          </li>
+                        ))}
+                      </ol>
+                    </CardContent>
+                  </Card>
+                )}
+              </div>
+            )}
+
+            {phanetGroups.length > 0 && (
+              <Card>
+                <CardHeader className="flex flex-row items-baseline justify-between gap-4">
+                  <CardTitle className="text-base">PHANET profile</CardTitle>
+                  {p?.formSubmittedAt && (
+                    <span className="text-xs text-muted-foreground">Submitted {fmtDate(p.formSubmittedAt)}</span>
+                  )}
+                </CardHeader>
+                <CardContent className="grid gap-x-10 gap-y-6 md:grid-cols-2">
+                  {phanetGroups.map(([title, rows]) => (
+                    <section key={title} className="space-y-3">
+                      <h3 className="text-xs font-medium tracking-wider text-muted-foreground uppercase">{title}</h3>
+                      <Fields rows={rows} />
+                    </section>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
+
+            {!member.bio && !personal.length && !milestones.length && !phanetGroups.length && (
+              <div className="rounded-xl border border-dashed p-10 text-center">
+                <p className="text-sm text-muted-foreground">No profile details on file yet.</p>
+                {canEdit && (
+                  <Button asChild variant="link" className="mt-1">
+                    <Link href={`/admin/members/${member.id}/edit`}>Add details</Link>
+                  </Button>
+                )}
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="visitations">
+            <PastoralCareTabs section="visitations" {...pastoralProps} />
+          </TabsContent>
+          <TabsContent value="tasks">
+            <PastoralCareTabs section="tasks" {...pastoralProps} />
+          </TabsContent>
+          <TabsContent value="notes">
+            <PastoralCareTabs section="notes" {...pastoralProps} />
+          </TabsContent>
+          <TabsContent value="prayers">
+            <PastoralCareTabs section="prayers" {...pastoralProps} />
+          </TabsContent>
+
+          <TabsContent value="giving">
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">About</CardTitle>
+                <CardTitle className="text-base">Giving history</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="whitespace-pre-line text-sm leading-relaxed">
-                  {member.bio}
-                </p>
+                {commitments.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    {!canSeeGiving
+                      ? "Giving records need finance access."
+                      : matchEmail
+                        ? "No commitments on file matching this member's email."
+                        : "Add an email to surface giving history."}
+                  </p>
+                ) : (
+                  <ul className="-mx-2 divide-y divide-border/60">
+                    {commitments.map((c) => (
+                      <li key={c.id}>
+                        <Link
+                          href={`/admin/projects/${c.projectId}/commitments`}
+                          className="flex items-center justify-between gap-4 rounded-md px-2 py-3 hover:bg-muted/50"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <p className="truncate text-sm font-medium">{c.project.title}</p>
+                            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                              {fmtDate(c.createdAt)}
+                              <StatusBadge status={c.status} />
+                            </div>
+                          </div>
+                          <p className="font-mono text-sm font-semibold tabular-nums">
+                            GH₵ {Number(c.confirmedAmount ?? c.amountCommitted).toLocaleString()}
+                          </p>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </CardContent>
             </Card>
-          ) : null}
+          </TabsContent>
+        </EventTabs>
 
+        <aside className="space-y-6 lg:sticky lg:top-6">
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Contact</CardTitle>
-              {member.contactHidden && (
-                <p className="text-xs text-muted-foreground">
-                  Contact details are hidden — your role doesn&apos;t include them.
+            </CardHeader>
+            <CardContent>
+              {member.contactHidden ? (
+                <p className="text-sm text-muted-foreground">
+                  Hidden. Your role doesn&apos;t include contact details.
                 </p>
+              ) : (
+                <ul className="space-y-3 text-sm">
+                  <ContactLine icon={Mail} href={member.email && `mailto:${member.email}`} empty="No email">
+                    {member.email}
+                  </ContactLine>
+                  <ContactLine icon={Phone} href={member.phone && `tel:${member.phone}`} empty="No phone">
+                    {member.phone}
+                  </ContactLine>
+                  <ContactLine icon={MessageCircle} href={waDigits && `https://wa.me/${waDigits}`} empty="No WhatsApp">
+                    {member.whatsapp}
+                  </ContactLine>
+                  <ContactLine icon={MapPin} empty="No address">
+                    {address}
+                  </ContactLine>
+                </ul>
               )}
-            </CardHeader>
-            <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
-              <Row icon={<Mail className="h-4 w-4" />} label="Email">
-                {member.email || "—"}
-              </Row>
-              <Row icon={<Phone className="h-4 w-4" />} label="Phone">
-                {member.phone || "—"}
-              </Row>
-              <Row icon={<Phone className="h-4 w-4" />} label="WhatsApp">
-                {member.whatsapp || "—"}
-              </Row>
-              <Row icon={<MapPin className="h-4 w-4" />} label="Address">
-                {[
-                  member.addressLine,
-                  member.city,
-                  member.regionRef?.name ?? member.region,
-                  member.countryRef?.name ?? member.country,
-                ]
-                  .filter(Boolean)
-                  .join(", ") || "—"}
-              </Row>
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Background</CardTitle>
-            </CardHeader>
-            <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
-              <Row label="Date of birth">{fmtDate(member.dob)}</Row>
-              <Row label="Gender">{member.gender ?? "—"}</Row>
-              <Row label="Marital status">{member.maritalStatus ?? "—"}</Row>
-              <Row label="Occupation">{member.occupation || "—"}</Row>
-              <Row label="Salvation">{fmtDate(member.salvationDate)}</Row>
-              <Row label="Baptism">{fmtDate(member.baptismDate)}</Row>
-              <Row label="Wedding anniversary">
-                {fmtDate(member.weddingAnniversary)}
-              </Row>
-              <Row label="Joined">{fmtDate(member.joinDate)}</Row>
-            </CardContent>
-          </Card>
-
-          {member.phanetProfile ? (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">PHANET profile</CardTitle>
-              </CardHeader>
-              <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
-                <Row label="Submitted">
-                  {fmtDate(member.phanetProfile.formSubmittedAt)}
-                </Row>
-                <Row label="Life stage">
-                  {fmtEnum(member.phanetProfile.lifeStage)}
-                </Row>
-                <Row label="Professional track">
-                  {fmtEnum(member.phanetProfile.professionalTrack)}
-                </Row>
-                <Row label="PHANET chapter">
-                  {fmtEnum(member.phanetProfile.regionalChapter)}
-                </Row>
-                <Row label="Organization">
-                  {member.phanetProfile.organizationName || "—"}
-                </Row>
-                <Row label="Emergency contact">
-                  {[
-                    member.phanetProfile.emergencyContactName,
-                    member.phanetProfile.emergencyContactPhone,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ") || "—"}
-                </Row>
-                <Row label="Tertiary institution">
-                  {member.phanetProfile.tertiaryInstitution || "—"}
-                </Row>
-                <Row label="Tertiary programme">
-                  {member.phanetProfile.tertiaryProgramme || "—"}
-                </Row>
-                <Row label="Tertiary year">
-                  {member.phanetProfile.tertiaryYear || "—"}
-                </Row>
-                <Row label="Tertiary residence">
-                  {member.phanetProfile.tertiaryResidence || "—"}
-                </Row>
-                <Row label="Tertiary role">
-                  {fmtEnum(member.phanetProfile.tertiaryChapterRole)}
-                </Row>
-                <Row label="Tertiary executive role">
-                  {member.phanetProfile.tertiaryExecutiveRole || "—"}
-                </Row>
-                <Row label="SHS">
-                  {member.phanetProfile.shsName || "—"}
-                </Row>
-                <Row label="SHS programme">
-                  {member.phanetProfile.shsProgramme || "—"}
-                </Row>
-                <Row label="SHS year">
-                  {member.phanetProfile.shsYear || "—"}
-                </Row>
-                <Row label="SHS role">
-                  {fmtEnum(member.phanetProfile.shsChapterRole)}
-                </Row>
-                <Row label="SHS executive role">
-                  {member.phanetProfile.shsExecutiveRole || "—"}
-                </Row>
-                <Row label="Department">
-                  {member.phanetProfile.departmentText || "—"}
-                </Row>
-                <Row label="National role">
-                  {member.phanetProfile.nationalRole || "—"}
-                </Row>
-                <Row label="Overseas programme">
-                  {member.phanetProfile.overseasProgramme || "—"}
-                </Row>
-                <Row label="Campus ministry">
-                  {member.phanetProfile.campusMinistryInvolvement || "—"}
-                </Row>
-              </CardContent>
-            </Card>
-          ) : null}
-        </TabsContent>
-
-        <TabsContent value="household">
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Household</CardTitle>
@@ -375,78 +513,18 @@ export default async function MemberDetailPage({
               {member.household ? (
                 <Link
                   href={`/admin/members/households?open=${member.household.id}`}
-                  className="text-sm font-medium hover:underline"
+                  className="flex items-center justify-between gap-2 text-sm font-medium underline-offset-4 hover:underline"
                 >
                   {member.household.name}
+                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
                 </Link>
               ) : (
-                <p className="text-sm text-muted-foreground">
-                  Not assigned to a household.
-                </p>
+                <p className="text-sm text-muted-foreground">Not in a household.</p>
               )}
             </CardContent>
           </Card>
-        </TabsContent>
-
-        <TabsContent value="visitations">
-          <PastoralCareTabs section="visitations" {...pastoralProps} />
-        </TabsContent>
-
-        <TabsContent value="tasks">
-          <PastoralCareTabs section="tasks" {...pastoralProps} />
-        </TabsContent>
-
-        <TabsContent value="notes">
-          <PastoralCareTabs section="notes" {...pastoralProps} />
-        </TabsContent>
-
-        <TabsContent value="prayers">
-          <PastoralCareTabs section="prayers" {...pastoralProps} />
-        </TabsContent>
-
-        <TabsContent value="giving">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Giving history</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {commitments.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  {!canSeeGiving
-                    ? "Giving records need finance access."
-                    : matchEmail
-                    ? "No commitments on file matching this member's email."
-                    : "Add an email to surface giving history."}
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {commitments.map((c) => (
-                    <Link
-                      key={c.id}
-                      href={`/admin/projects/${c.projectId}/commitments`}
-                      className="flex items-center justify-between rounded-md border p-3 hover:bg-muted/40"
-                    >
-                      <div>
-                        <p className="text-sm font-medium">{c.project.title}</p>
-                        <p className="text-xs text-muted-foreground">
-                          {new Date(c.createdAt).toLocaleDateString()} ·{" "}
-                          {c.status}
-                        </p>
-                      </div>
-                      <p className="text-sm font-semibold">
-                        GH₵{" "}
-                        {Number(
-                          c.confirmedAmount ?? c.amountCommitted,
-                        ).toLocaleString()}
-                      </p>
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
+        </aside>
+      </div>
     </div>
   );
 }
@@ -533,24 +611,47 @@ async function getPrayerMatchesForMember(member: NonNullable<Awaited<ReturnType<
     }));
 }
 
-function Row({
-  icon,
-  label,
+function Fields({ rows }: { rows: readonly FieldRow[] }) {
+  return (
+    <dl className="divide-y divide-border/60 text-sm">
+      {rows.map(([label, value]) => (
+        <div key={label} className="grid grid-cols-[minmax(6rem,40%)_1fr] gap-4 py-2.5 first:pt-0 last:pb-0">
+          <dt className="text-muted-foreground">{label}</dt>
+          <dd className="min-w-0 font-medium break-words">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function ContactLine({
+  icon: Icon,
+  href,
+  empty,
   children,
 }: {
-  icon?: React.ReactNode;
-  label: string;
+  icon: LucideIcon;
+  href?: string | null | false;
+  empty: string;
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex items-start gap-2.5">
-      {icon && (
-        <span className="text-muted-foreground mt-0.5 shrink-0">{icon}</span>
+    <li className="flex items-start gap-3">
+      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+      {!children ? (
+        <span className="text-muted-foreground">{empty}</span>
+      ) : href ? (
+        <a
+          href={href}
+          target={href.startsWith("http") ? "_blank" : undefined}
+          rel="noopener noreferrer"
+          className="min-w-0 break-all underline-offset-4 hover:underline"
+        >
+          {children}
+        </a>
+      ) : (
+        <span className="min-w-0 break-words">{children}</span>
       )}
-      <div className="min-w-0">
-        <p className="text-xs text-muted-foreground">{label}</p>
-        <p className="text-sm break-words">{children}</p>
-      </div>
-    </div>
+    </li>
   );
 }

@@ -198,6 +198,7 @@ export async function removeAttendance(input: AttendanceRemoveInput) {
   await prisma.attendance.deleteMany({
     where: { memberId: data.memberId, serviceId: data.serviceId },
   });
+  await logAudit({ action: "attendance.delete", subject: "Attendance", meta: { memberId: data.memberId, serviceId: data.serviceId } });
   revalidatePath(`/admin/services/${data.serviceId}/check-in`);
   return { success: true };
 }

@@ -98,6 +98,7 @@ export async function saveAlbum(input: AlbumUpsertInput) {
     for (let i = 2; await prisma.galleryAlbum.findUnique({ where: { slug } }); i++) slug = `${root}-${i}`;
     album = await prisma.galleryAlbum.create({ data: { ...payload, slug } });
   }
+  await logAudit({ action: data.id ? "album.update" : "album.create", subject: "GalleryAlbum", subjectId: album.id, meta: { title: album.title, visibility: album.visibility, status: album.status } });
   revalidateGallery(album.slug);
   return { success: true, data: { id: album.id, slug: album.slug } };
 }
@@ -106,6 +107,7 @@ export async function deleteAlbum(id: string) {
   await requirePermission("delete", "GalleryAlbum");
   const photos = await prisma.galleryPhoto.findMany({ where: { albumId: id }, select: { publicId: true } });
   const album = await prisma.galleryAlbum.delete({ where: { id } });
+  await logAudit({ action: "album.delete", subject: "GalleryAlbum", subjectId: id, meta: { title: album.title, photos: photos.length } });
   await destroyPhotos(photos.map((p) => p.publicId));
   revalidateGallery(album.slug);
   return { success: true };
@@ -134,6 +136,7 @@ export async function addPhotos(input: AddPhotosInput) {
     data: data.photos.map((p, i) => ({ ...p, albumId: data.albumId, order: start + i })),
     skipDuplicates: true,
   });
+  await logAudit({ action: "album.add_photos", subject: "GalleryAlbum", subjectId: data.albumId, meta: { count: data.photos.length } });
   const album = await prisma.galleryAlbum.findUnique({ where: { id: data.albumId }, select: { slug: true } });
   revalidateGallery(album?.slug);
   return { success: true };
@@ -144,8 +147,9 @@ export async function updatePhotoCaption(id: string, caption: string) {
   const photo = await prisma.galleryPhoto.update({
     where: { id },
     data: { caption: caption.trim().slice(0, 300) || null },
-    select: { album: { select: { slug: true } } },
+    select: { albumId: true, album: { select: { slug: true } } },
   });
+  await logAudit({ action: "photo.caption", subject: "GalleryAlbum", subjectId: photo.albumId, meta: { photoId: id } });
   revalidateGallery(photo.album.slug);
   return { success: true };
 }
@@ -153,6 +157,7 @@ export async function updatePhotoCaption(id: string, caption: string) {
 export async function setAlbumCover(albumId: string, photoId: string) {
   await requirePermission("update", "GalleryAlbum");
   const album = await prisma.galleryAlbum.update({ where: { id: albumId }, data: { coverPhotoId: photoId } });
+  await logAudit({ action: "album.cover", subject: "GalleryAlbum", subjectId: albumId, meta: { photoId } });
   revalidateGallery(album.slug);
   return { success: true };
 }
@@ -162,6 +167,7 @@ export async function reorderPhotos(albumId: string, photoIds: string[]) {
   await prisma.$transaction(
     photoIds.map((id, order) => prisma.galleryPhoto.updateMany({ where: { id, albumId }, data: { order } })),
   );
+  await logAudit({ action: "album.reorder", subject: "GalleryAlbum", subjectId: albumId });
   const album = await prisma.galleryAlbum.findUnique({ where: { id: albumId }, select: { slug: true } });
   revalidateGallery(album?.slug);
   return { success: true };
@@ -170,6 +176,7 @@ export async function reorderPhotos(albumId: string, photoIds: string[]) {
 export async function deletePhoto(id: string) {
   await requirePermission("update", "GalleryAlbum");
   const photo = await prisma.galleryPhoto.delete({ where: { id }, include: { album: { select: { slug: true } } } });
+  await logAudit({ action: "photo.delete", subject: "GalleryAlbum", subjectId: photo.albumId, meta: { photoId: id } });
   await destroyPhotos([photo.publicId]);
   revalidateGallery(photo.album.slug);
   return { success: true };

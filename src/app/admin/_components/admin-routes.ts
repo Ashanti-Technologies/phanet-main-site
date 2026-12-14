@@ -52,4 +52,5 @@ export const ROUTE_NEEDS: Record<string, [Action, Subject]> = {
   "/admin/settings/church-units": ["update", "ChurchUnit"],
   "/admin/settings/tags": ["update", "Tag"],
   "/admin/settings/integrations": ["manage", "AdminRole"], // Super Admins only
+  "/admin/settings/audit": ["read", "AuditLog"],
 };

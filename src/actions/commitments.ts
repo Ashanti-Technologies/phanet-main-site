@@ -18,6 +18,7 @@ import {
   type ManualFinanceUpdateInput,
 } from "@/lib/schemas";
 import { revalidatePath } from "next/cache";
+import { logAudit } from "@/lib/audit";
 import { Prisma } from "@/app/generated/prisma/client";
 import { sendAdminNotification, sendDonorConfirmation } from "@/lib/email";
 import { getPostHogClient } from "@/lib/posthog-server";
@@ -79,6 +80,8 @@ export async function createCommitment(data: CommitmentCreateInput) {
       project: true,
     },
   });
+
+  await logAudit({ action: "commitment.create", subject: "Commitment", subjectId: commitment.id, actorId: session.user.id, meta: { projectId: commitment.projectId, amount: validated.amountCommitted } });
 
   // Send notification emails
   try {
@@ -210,6 +213,7 @@ export async function updateCommitmentStatus(
 
   const validated = commitmentStatusUpdateSchema.parse(data);
 
+  const before = await prisma.commitment.findUnique({ where: { id: validated.id }, select: { status: true } });
   const commitment = await prisma.commitment.update({
     where: { id: validated.id },
     data: { status: validated.status },
@@ -217,6 +221,7 @@ export async function updateCommitmentStatus(
       project: true,
     },
   });
+  await logAudit({ action: "commitment.status", subject: "Commitment", subjectId: commitment.id, meta: { from: before?.status, to: validated.status } });
 
   revalidatePath(`/projects/${commitment.projectId}`);
   revalidatePath(`/admin/projects/${commitment.projectId}/commitments`);
@@ -271,6 +276,7 @@ export async function getCommitmentsForExport(projectId: string) {
     },
     orderBy: { createdAt: "desc" },
   });
+  await logAudit({ action: "commitment.export", subject: "Commitment", meta: { projectId, rows: commitments.length } });
 
   return commitments.map((c) => ({
     "Full Name": c.fullName,
@@ -299,6 +305,10 @@ export async function updateCommitmentFinance(data: ManualFinanceUpdateInput) {
 
   const validated = manualFinanceUpdateSchema.parse(data);
 
+  const before = await prisma.commitment.findUnique({
+    where: { id: validated.id },
+    select: { status: true, confirmedAmount: true },
+  });
   const commitment = await prisma.commitment.update({
     where: { id: validated.id },
     data: {
@@ -312,6 +322,18 @@ export async function updateCommitmentFinance(data: ManualFinanceUpdateInput) {
       internalNote: validated.internalNote || null,
     },
     include: { project: true },
+  });
+  await logAudit({
+    action: "commitment.finance",
+    subject: "Commitment",
+    subjectId: commitment.id,
+    meta: {
+      status: { from: before?.status, to: commitment.status },
+      confirmedAmount: {
+        from: before?.confirmedAmount?.toString() ?? null,
+        to: commitment.confirmedAmount?.toString() ?? null,
+      },
+    },
   });
 
   revalidatePath(`/projects/${commitment.projectId}`);

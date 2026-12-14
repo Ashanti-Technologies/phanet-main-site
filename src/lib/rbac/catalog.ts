@@ -39,6 +39,7 @@ export const AREAS = {
   reports: { label: "Analytics", hint: "Dashboard, growth, demographics, engagement, geography" },
   settings: { label: "Settings", hint: "Church units and tags" },
   access: { label: "Admin access", hint: "Give unit roles to people in their unit" },
+  audit: { label: "Audit log", hint: "Who changed what, and when" },
 } as const;
 
 export type AreaKey = keyof typeof AREAS;
@@ -147,6 +148,9 @@ const DEFS: PermissionDef[] = [
     label: "Give and remove unit roles for members of their unit (never more than they have)",
     rules: [{ action: ["create", "delete"], subject: "RoleAssignment", unit: true }],
   },
+
+  // Org-wide only (no unit rule): unit-limited roles never see the log.
+  { key: "audit.view", area: "audit", level: "advanced", label: "View the audit log", rules: [{ action: "read", subject: "AuditLog" }] },
 ];
 
 export const PERMISSIONS: Record<string, PermissionDef> = Object.fromEntries(

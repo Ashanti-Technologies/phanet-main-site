@@ -2,6 +2,7 @@
 
 import { prisma } from "@/lib/database";
 import { requirePermission } from "@/lib/auth-guard";
+import { logAudit } from "@/lib/audit";
 import {
   projectImageSchema,
   projectImageReorderSchema,
@@ -32,6 +33,7 @@ export async function addProjectImage(data: ProjectImageInput) {
       order: validated.order ?? (maxOrder._max.order ?? 0) + 1,
     },
   });
+  await logAudit({ action: "project_image.create", subject: "Project", subjectId: validated.projectId, meta: { imageId: image.id } });
 
   revalidatePath(`/admin/projects/${validated.projectId}`);
   revalidatePath(`/projects/${validated.projectId}`);
@@ -48,6 +50,7 @@ export async function deleteProjectImage(id: string) {
   const image = await prisma.projectImage.delete({
     where: { id },
   });
+  await logAudit({ action: "project_image.delete", subject: "Project", subjectId: image.projectId, meta: { imageId: id } });
 
   revalidatePath(`/admin/projects/${image.projectId}`);
   revalidatePath(`/projects/${image.projectId}`);
@@ -71,6 +74,7 @@ export async function reorderProjectImages(data: ProjectImageReorderInput) {
       })
     )
   );
+  await logAudit({ action: "project_image.reorder", subject: "Project", subjectId: validated.projectId });
 
   revalidatePath(`/admin/projects/${validated.projectId}`);
   revalidatePath(`/projects/${validated.projectId}`);

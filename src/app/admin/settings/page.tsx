@@ -19,6 +19,7 @@ const ORG_SETTINGS = [
   { href: "/admin/settings/church-units", name: "Church units", about: "Chapters, departments and other units." },
   { href: "/admin/settings/tags", name: "Tags", about: "Labels for grouping members." },
   { href: "/admin/settings/integrations", name: "Integrations", about: "SMS and messaging providers." },
+  { href: "/admin/settings/audit", name: "Audit log", about: "Who changed what, and when." },
 ];
 
 export default async function AdminSettingsPage() {

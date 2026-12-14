@@ -174,6 +174,25 @@ const MUST_CHECK = new Set([
   "event-registrations.deleteEventRegistration",
 ]);
 
+// Admin writes must leave an audit row. A write is any action/route checked
+// for a non-read permission; exceptions below need a reason.
+const WRITE_CHECK = /require(?:Permission|OrgWide|NotePermission)\(\s*[^)]*"(?:create|update|delete|approve|import|send|manage|export)"/;
+const NO_AUDIT = new Set<string>([
+  // Reads behind a write permission
+  "attendance.searchMembersForCheckIn",
+  "cms.listFeeFunds",
+  "finance.searchMembersForFinance",
+  "households.searchMembersForHousehold",
+  "member-import.previewMemberImport", // the import itself is audited
+  "messages.resolveSegment", // the send is audited
+  "gallery.signGalleryUpload", // signs an upload; adding the photos is audited
+  "library.signLibraryUpload", // signs an upload; saving the publication is audited
+  // Audited elsewhere
+  "attendance.recordAttendance", // the row keeps checkedInById + checkedInAt
+  "event-registrations.adminSaveRegistration", // saveRegistration() logs it
+  "event-registrations.adminSaveRegistrationDraft", // autosave; the submit is audited
+]);
+
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
@@ -190,6 +209,10 @@ for (const file of readdirSync(join(ROOT, "actions")).filter((f) => f.endsWith("
   const parts = src.split(/\nexport async function /).slice(1);
   for (const part of parts) {
     const name = part.match(/^(\w+)/)?.[1] ?? "?";
+    const fnBody = part.split(/\n(?:export |function |async function |const \w+ = )/)[0];
+    if (WRITE_CHECK.test(fnBody) && !fnBody.includes("logAudit(") && !NO_AUDIT.has(`${mod}.${name}`)) {
+      expect(false, `src/actions/${file}: ${name}() writes but never calls logAudit`);
+    }
     const isPublic = PUBLIC_ACTIONS.has(`${mod}.${name}`) || PUBLIC_ACTIONS.has(`${mod}.*`);
     if (isPublic && !MUST_CHECK.has(`${mod}.${name}`)) continue;
     const body = part.split(/\n(?:export |function |async function |const \w+ = )/)[0];
