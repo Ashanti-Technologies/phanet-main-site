@@ -110,7 +110,9 @@ export async function getDemographicsReport() {
 }
 
 export async function getEngagementReport() {
+  // Church services only: camp sessions have their own analytics on the event page.
   const services = await prisma.service.findMany({
+    where: { eventId: null },
     orderBy: { date: "desc" },
     take: 24,
     include: { attendance: { select: { memberId: true, checkedInAt: true } } },
@@ -140,11 +142,11 @@ export async function getEngagementReport() {
 
       const [current, previous] = await Promise.all([
         prisma.attendance.findMany({
-          where: { checkedInAt: { gte: currentStart } },
+          where: { checkedInAt: { gte: currentStart }, service: { eventId: null } },
           select: { memberId: true },
         }),
         prisma.attendance.findMany({
-          where: { checkedInAt: { gte: previousStart, lt: currentStart } },
+          where: { checkedInAt: { gte: previousStart, lt: currentStart }, service: { eventId: null } },
           select: { memberId: true },
         }),
       ]);

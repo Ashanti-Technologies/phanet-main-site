@@ -1,0 +1,75 @@
+// When event sessions accept self check-in, and small time helpers. Pure, so the
+// check-in screens can import it. Times are Ghana time, which is UTC all year.
+// Self-check: pnpm tsx scripts/attendance-check.ts
+const MIN = 60_000;
+const DAY = 86_400_000;
+
+/** Self check-in opens this long before a session starts. */
+export const OPENS_BEFORE_MIN = 60;
+/** Sessions saved without an end time are treated as this long. */
+const DEFAULT_LENGTH_MIN = 180;
+/** A saved tap may be this old (weak signal, paper sheets). */
+export const MAX_LATE_MS = DAY;
+
+export type SessionTimes = { id: string; date: Date; endsAt: Date | null };
+
+export const sessionEnd = (s: Pick<SessionTimes, "date" | "endsAt">) =>
+  s.endsAt ?? new Date(s.date.getTime() + DEFAULT_LENGTH_MIN * MIN);
+
+/**
+ * Opens an hour before the start, or when the previous session ends if that's
+ * later (so someone in the 9am session isn't counted for the 11am one). Closes at its end.
+ */
+export function sessionWindow(s: SessionTimes, all: SessionTimes[]) {
+  const start = s.date.getTime();
+  const previousEnds = all
+    .filter((o) => o.id !== s.id)
+    .map((o) => sessionEnd(o).getTime())
+    .filter((end) => end <= start);
+  return {
+    opens: new Date(Math.max(start - OPENS_BEFORE_MIN * MIN, ...previousEnds)),
+    closes: sessionEnd(s),
+  };
+}
+
+/** Sessions someone can check in to now, earliest first. More than one = they run side by side. */
+export function openSessions<T extends SessionTimes>(all: T[], now: Date): T[] {
+  return all
+    .filter((s) => {
+      const w = sessionWindow(s, all);
+      return w.opens <= now && now < w.closes;
+    })
+    .sort((a, b) => a.date.getTime() - b.date.getTime());
+}
+
+/** The next session that hasn't opened yet, with its opening time. */
+export function nextSession<T extends SessionTimes>(all: T[], now: Date): { session: T; opens: Date } | null {
+  return (
+    all
+      .map((session) => ({ session, opens: sessionWindow(session, all).opens }))
+      .filter((x) => x.opens > now)
+      .sort((a, b) => a.opens.getTime() - b.opens.getTime())[0] ?? null
+  );
+}
+
+const dayStart = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+
+/** Self check-in for arrival: from the first camp day to the end of the last. */
+export function arrivalOpen(event: { date: Date; endDate: Date | null }, now: Date) {
+  return now.getTime() >= dayStart(event.date) && now.getTime() < dayStart(event.endDate ?? event.date) + DAY;
+}
+
+/** "21:40" on a paper sheet → the last time the clock said that. Null when it isn't a time. */
+export function lastTimeAt(hhmm: string, now: Date): Date | null {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(hhmm);
+  if (!m) return null;
+  const t = dayStart(now) + Number(m[1]) * 60 * MIN + Number(m[2]) * MIN;
+  return new Date(t > now.getTime() ? t - DAY : t);
+}
+
+const fmt = (o: Intl.DateTimeFormatOptions) => (d: Date | string) =>
+  new Date(d).toLocaleString("en-GB", { ...o, timeZone: "UTC" });
+/** "18:05" */
+export const clock = fmt({ hour: "2-digit", minute: "2-digit" });
+/** "Wed 30 Dec" */
+export const dayLabel = fmt({ weekday: "short", day: "numeric", month: "short" });

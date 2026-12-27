@@ -67,6 +67,17 @@ The system prompt in `src/lib/elim.ts` (shared by the website chat and the Whats
 
 `src/lib/missing-details.ts` finds confirmed bookings with blank required answers (by the form's own rules, so late-added questions are covered) and powers Registrations → Missing details. Reminders are sent by an admin, never by a cron, and claim `EventRegistration.detailsRemindedAt` first. The `arrival_date` question's `minDate`/`maxDate` come from the event dates on save (`withEventDayOptions`). Self-checks: `pnpm tsx scripts/missing-details-check.ts`, and `scripts/missing-details-send-check.ts` (local test DB).
 
+### Check-in
+
+Camp sessions are `Service` rows with an `eventId`; one row per event has `isArrival` (id `arrival_<eventId>`, made by `ensureArrival`). Everyone checked in anywhere is an `Attendance` row, and every write goes through `saveCheckIns` in `src/lib/check-in.ts`: the **earliest** time wins, and staff screens send a tap's *age*, never a clock time. Read arrivals from attendance, not `EventAttendee.checkedInAt` (legacy). People without a booking are a `Member` plus attendance only, never an `EventRegistration`. Ordinary-service figures must filter `service.eventId = null`.
+
+- `/admin/check-in` needs only `services.checkin`; the event's Attendance tab uses `services.view` (analytics), `services.manage` (timetable, links) and `events.export` (CSV). Never name a team, unit or role in this code.
+- The check-in screen must keep working without a signal: talk to the server only through actions (no `router.refresh()`), and keep unsaved taps in `localStorage` (`unsaved.ts`).
+- Self check-in (`/check-in/<code>` hall, `/check-in/<code>/arrive` gate, `src/actions/self-check-in.ts`) is public: same reply for every failure, never say who is already in, names through `maskName`, and look people up again on save.
+- Analytics (`src/lib/attendance-analytics.ts`): a missing check-in is not an absence. Say "no check-in recorded", and show person-to-person patterns only at `GOOD_COVERAGE` of the headcount.
+
+Self-checks: `pnpm tsx scripts/attendance-check.ts`, and `scripts/check-in-flow-check.ts` (local test DB).
+
 ### Automatic messages
 
 Never hardcode the wording of a message the site sends on its own (reminders, crons). Add it to `SYSTEM_TEMPLATES` in `src/lib/messaging/system-templates.ts`, seed its wording with a migration (see `20261129170000_automatic_message_templates`), read it with `loadSystemTemplate` (skip sending when it returns null), render emails with `renderSystemEmail` (code-built pieces like booking lists or detail tables go in `html`/`blocks`, placed by `{{name}}`), and log sends with `logAutoSend`. Self-check: `pnpm tsx scripts/system-templates-check.ts`. Sign-in, verification-code and invite emails stay in code on purpose.

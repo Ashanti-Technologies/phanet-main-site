@@ -104,13 +104,13 @@ export function maskName(fullName: string) {
   return `${parts[0]} ${parts[parts.length - 1][0]}.`;
 }
 
-const AGE_LABELS: Record<string, string> = {
+export const AGE_LABELS: Record<string, string> = {
   ADULT: "Adult",
   TEEN: "Teen",
   CHILD: "Child",
   INFANT: "Infant",
 };
-const REL_LABELS: Record<string, string> = {
+export const REL_LABELS: Record<string, string> = {
   SELF: "Registrant",
   SPOUSE: "Spouse",
   CHILD: "Child",
@@ -120,6 +120,12 @@ const REL_LABELS: Record<string, string> = {
 
 /** Flat, one-row-per-person view of an event's registrations (admin). */
 export async function getEventAttendeeRows(eventId: string) {
+  // Arrivals live in attendance (src/lib/check-in.ts); the column is only for events from before that.
+  const arrival = await prisma.service.findFirst({
+    where: { eventId, isArrival: true },
+    select: { attendance: { select: { memberId: true, checkedInAt: true } } },
+  });
+  const arrivedAt = arrival && new Map(arrival.attendance.map((a) => [a.memberId, a.checkedInAt]));
   const attendees = await prisma.eventAttendee.findMany({
     where: { eventId, registration: { status: "CONFIRMED" } },
     orderBy: [{ registration: { createdAt: "asc" } }, { createdAt: "asc" }],
@@ -145,8 +151,10 @@ export async function getEventAttendeeRows(eventId: string) {
 
   return attendees.map((a) => {
     const r = a.registration;
+    const checkedInAt = arrivedAt ? (arrivedAt.get(a.memberId) ?? null) : a.checkedInAt;
     return {
       id: a.id,
+      memberId: a.memberId,
       eventId: a.eventId,
       registrationId: r.id,
       name: a.member.fullName,
@@ -167,8 +175,8 @@ export async function getEventAttendeeRows(eventId: string) {
       region: a.region?.name ?? "",
       city: a.city ?? "",
       room: a.room ? `${a.room.roomType.name} · ${a.room.name}` : "",
-      checkedIn: !!a.checkedInAt,
-      checkedInAt: a.checkedInAt,
+      checkedIn: !!checkedInAt,
+      checkedInAt,
       tierName: a.tierName ?? "",
       amount: a.amount?.toNumber() ?? null,
       // Payment is per booking; repeated on each of its people.

@@ -1,5 +1,5 @@
 import { requirePermission } from "@/lib/auth-guard";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getService } from "@/actions/attendance";
 import {
   Card,
@@ -23,6 +23,7 @@ export default async function EditServicePage({
   const { id } = await params;
   const service = await getService(id);
   if (!service) notFound();
+  if (service.eventId) redirect(`/admin/content/events/${service.eventId}?tab=attendance`);
   return (
     <div className="space-y-6">
       <div>

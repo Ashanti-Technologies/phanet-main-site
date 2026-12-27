@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/database";
-import { requirePermission } from "@/lib/auth-guard";
+import { requirePermission, scopeOf } from "@/lib/auth-guard";
+import { saveCheckIns } from "@/lib/check-in";
 import { logAudit } from "@/lib/audit";
 import {
   serviceCreateSchema,
@@ -21,7 +22,8 @@ import {
 export async function listServices(opts: { upcoming?: boolean } = {}) {
   await requirePermission("read", "Service");
   return prisma.service.findMany({
-    where: opts.upcoming ? { date: { gte: new Date() } } : undefined,
+    // An event's arrival row isn't a service anyone would pick (e.g. for offerings).
+    where: { isArrival: false, ...(opts.upcoming ? { date: { gte: new Date() } } : {}) },
     orderBy: { date: "desc" },
     include: { _count: { select: { attendance: true } } },
     take: 100,
@@ -75,7 +77,13 @@ export async function updateService(input: ServiceUpdateInput) {
 
 export async function deleteService(id: string) {
   const session = await requirePermission("delete", "Service");
-  await prisma.service.delete({ where: { id } });
+  // An event session's check-ins can't be recovered, so it can only go while it has none.
+  const inUse = await prisma.service.findFirst({
+    where: { id, eventId: { not: null }, OR: [{ isArrival: true }, { attendance: { some: {} } }] },
+    select: { id: true },
+  });
+  if (inUse) return { success: false as const, error: "People have already checked in to this session, so it can't be deleted." };
+  const { eventId } = await prisma.service.delete({ where: { id }, select: { eventId: true } });
   await logAudit({
     action: "service.delete",
     subject: "Service",
@@ -83,7 +91,8 @@ export async function deleteService(id: string) {
     actorId: session.user.id,
   });
   revalidatePath("/admin/services");
-  return { success: true };
+  if (eventId) revalidatePath(`/admin/content/events/${eventId}`);
+  return { success: true as const };
 }
 
 // ---------------------------- Check-in ----------------------------
@@ -93,41 +102,44 @@ export async function searchMembersForCheckIn(serviceId: string, q: string) {
   const trimmed = q.trim();
   if (trimmed.length < 2) return { items: [], checkedInIds: [] };
 
+  // Checking people in doesn't include seeing contact details, so without that
+  // permission a phone number only matches whole and comes back as its last 3 digits.
+  const showContact = (await scopeOf("read", "MemberContact")) === "all";
+  const digits = trimmed.replace(/\D/g, "");
+  const byPhone =
+    digits.length >= 9
+      ? await prisma.$queryRaw<{ id: string }[]>`
+          SELECT id FROM member
+          WHERE right(regexp_replace(phone, '[^0-9]', '', 'g'), 9) = ${digits.slice(-9)} LIMIT 20`
+      : [];
   const where: Prisma.MemberWhereInput = {
     OR: [
       { fullName: { contains: trimmed, mode: "insensitive" } },
       { preferredName: { contains: trimmed, mode: "insensitive" } },
-      { phone: { contains: trimmed } },
-      { email: { contains: trimmed, mode: "insensitive" } },
+      { id: { in: byPhone.map((m) => m.id) } },
+      ...(showContact
+        ? [{ phone: { contains: trimmed } }, { email: { contains: trimmed, mode: "insensitive" as const } }]
+        : []),
     ],
     status: { notIn: ["DECEASED", "TRANSFERRED"] },
   };
 
-  const [members, attended] = await Promise.all([
-    prisma.member.findMany({
-      where,
-      take: 20,
-      orderBy: { fullName: "asc" },
-      select: {
-        id: true,
-        fullName: true,
-        preferredName: true,
-        photoUrl: true,
-        phone: true,
-        units: {
-          take: 1,
-          select: { unit: { select: { name: true } } },
-        },
+  const members = await prisma.member.findMany({
+    where,
+    take: 20,
+    orderBy: { fullName: "asc" },
+    select: {
+      id: true,
+      fullName: true,
+      preferredName: true,
+      photoUrl: true,
+      phone: true,
+      units: {
+        take: 1,
+        select: { unit: { select: { name: true } } },
       },
-    }),
-    prisma.attendance.findMany({
-      where: {
-        serviceId,
-        memberId: { in: [] }, // filled below
-      },
-      select: { memberId: true },
-    }),
-  ]);
+    },
+  });
 
   const memberIds = members.map((m) => m.id);
   const presentSet = memberIds.length
@@ -142,9 +154,10 @@ export async function searchMembersForCheckIn(serviceId: string, q: string) {
     : new Set<string>();
 
   return {
-    items: members,
+    items: showContact
+      ? members
+      : members.map((m) => ({ ...m, phone: m.phone ? `…${m.phone.replace(/\D/g, "").slice(-3)}` : null })),
     checkedInIds: Array.from(presentSet),
-    _attended: attended, // unused, just kept for type inference
   };
 }
 
@@ -169,25 +182,8 @@ export async function getAttendanceForService(serviceId: string) {
 export async function recordAttendance(input: AttendanceMarkInput) {
   const session = await requirePermission("create", "Attendance");
   const data = attendanceMarkSchema.parse(input);
-  await prisma.attendance.upsert({
-    where: {
-      memberId_serviceId: {
-        memberId: data.memberId,
-        serviceId: data.serviceId,
-      },
-    },
-    create: {
-      memberId: data.memberId,
-      serviceId: data.serviceId,
-      method: data.method,
-      checkedInById: session.user.id,
-    },
-    update: {
-      method: data.method,
-      checkedInAt: new Date(),
-      checkedInById: session.user.id,
-    },
-  });
+  // First time wins: checking in again never moves someone's time later.
+  await saveCheckIns(data.serviceId, [{ memberId: data.memberId }], { method: data.method, userId: session.user.id });
   revalidatePath(`/admin/services/${data.serviceId}/check-in`);
   return { success: true };
 }
@@ -225,6 +221,8 @@ export async function getDropoffMembers(weeksThreshold = 4, limit = 30) {
            MAX(a."checkedInAt") AS last_attended
     FROM member m
     JOIN attendance a ON a."memberId" = m.id
+    -- Church services only: going to camp isn't Sunday attendance.
+    JOIN service s ON s.id = a."serviceId" AND s."eventId" IS NULL
     WHERE m.status NOT IN ('DECEASED','TRANSFERRED','INACTIVE')
     GROUP BY m.id
     HAVING MAX(a."checkedInAt") < ${threshold}

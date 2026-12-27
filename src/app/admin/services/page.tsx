@@ -11,7 +11,7 @@ import { ServicesTable } from "./_components/services-table";
 export default async function ServicesPage() {
   // eslint-disable-next-line react-hooks/purity
   const now = Date.now();
-  const services = (await listServices()).map((s) => ({
+  const services = (await listServices()).filter((s) => !s.eventId).map((s) => ({
     ...s,
     when: s.date.getTime() > now ? ("upcoming" as const) : ("past" as const),
   }));

@@ -566,12 +566,23 @@ model Service {
   date       DateTime
   location   String?
   notes      String?      @db.Text
+  /// Set = a session of this event (camp check-in); null = an ordinary church service.
+  eventId    String?
+  event      Event?       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  /// The event's one "arrived at camp" row (src/lib/check-in.ts)
+  isArrival  Boolean      @default(false)
+  endsAt     DateTime?
+  /// When it really started, tapped at the door (date is the planned start)
+  startedAt  DateTime?
+  /// People counted in the room, checked in or not
+  headcount  Int?
   attendance Attendance[]
   incomes    Income[]
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @default(now()) @updatedAt
 
   @@index([date])
+  @@index([eventId])
   @@map("service")
 }
 
@@ -584,6 +595,8 @@ model Attendance {
   checkedInAt   DateTime         @default(now())
   method        AttendanceMethod @default(MANUAL)
   checkedInById String?
+  /// Only for people added at the door, who have no booking to hold it
+  ageGroup      AgeGroup?
   createdAt     DateTime         @default(now())
 
   @@unique([memberId, serviceId])
@@ -1225,6 +1238,9 @@ model Event {
   attendees            EventAttendee[]
   roomTypes            EventRoomType[]
   galleryAlbums        GalleryAlbum[]
+  /// In the self check-in links (/check-in/<code>); null until check-in is set up
+  checkInCode          String?                  @unique
+  sessions             Service[]
   createdAt            DateTime                 @default(now())
   updatedAt            DateTime                 @updatedAt
 

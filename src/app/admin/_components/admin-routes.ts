@@ -25,6 +25,7 @@ export const ROUTE_NEEDS: Record<string, [Action, Subject]> = {
   "/admin/members/households": ["read", "Household"],
   "/admin/members/import": ["import", "Member"],
   "/admin/services": ["read", "Service"],
+  "/admin/check-in": ["create", "Attendance"],
   "/admin/messages/compose": ["send", "Message"],
   "/admin/messages/templates": ["read", "MessageTemplate"],
   "/admin/messages/batches": ["read", "MessageBatch"],

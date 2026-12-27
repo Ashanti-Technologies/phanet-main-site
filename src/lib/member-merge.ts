@@ -82,6 +82,11 @@ export async function mergeMembers(keepId: string, dropId: string): Promise<Merg
     await tx.memberUnit.createMany({ data: units.map((u) => ({ ...u, memberId: keep.id })), skipDuplicates: true });
     const tags = await tx.memberTag.findMany({ where: from });
     await tx.memberTag.createMany({ data: tags.map((t) => ({ ...t, memberId: keep.id })), skipDuplicates: true });
+    // Both at the same service: keep the earlier time.
+    await tx.$executeRaw`
+      update attendance k set "checkedInAt" = d."checkedInAt" from attendance d
+      where k."memberId" = ${keep.id} and d."memberId" = ${drop.id}
+        and k."serviceId" = d."serviceId" and d."checkedInAt" < k."checkedInAt"`;
     const services = (await tx.attendance.findMany({ where: to, select: { serviceId: true } })).map((a) => a.serviceId);
     await tx.attendance.updateMany({ where: { ...from, serviceId: { notIn: services } }, data: to });
     const rsvps = (await tx.eventRsvp.findMany({ where: to, select: { eventId: true } })).map((r) => r.eventId);

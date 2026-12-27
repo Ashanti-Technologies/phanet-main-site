@@ -75,6 +75,7 @@ const navigation: NavGroup[] = [
         icon: "households",
       },
       { name: "Services", href: "/admin/services", icon: "services" },
+      { name: "Check-in", href: "/admin/check-in", icon: "checkIn" },
       { name: "Import", href: "/admin/members/import", icon: "import" },
     ],
   },
