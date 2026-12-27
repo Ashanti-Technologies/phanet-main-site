@@ -25,6 +25,7 @@ import type { LifeStage } from "@/lib/life-stage";
 import { settlePaymentIntent } from "@/lib/payments/settle";
 import { formatMoney } from "@/lib/format";
 import { furthest, maxReminders, sendDraftReminder } from "@/lib/registration-drafts";
+import { sendMissingDetailsReminder } from "@/lib/missing-details";
 import type { RegistrationStep } from "@/app/generated/prisma/client";
 import {
   createEventAccountSchema,
@@ -788,6 +789,25 @@ export async function sendRegistrationReminder(draftId: string): Promise<Result>
     meta: { eventId: draft.eventId },
   });
   revalidatePath(`/admin/content/events/${draft.eventId}`);
+  return { success: true, data: undefined };
+}
+
+/**
+ * Admin: ask one booker to fill in what's missing. "Remind all" calls this per
+ * booking, so it doesn't revalidate (the client refreshes once at the end).
+ */
+export async function remindMissingDetails(registrationId: string): Promise<Result> {
+  const session = await requirePermission("update", "EventRegistration");
+  const id = String(registrationId);
+  if (!(await sendMissingDetailsReminder(id, session.user.id))) {
+    return fail("Not sent: already reminded today, nothing missing, registration closed, or the message failed (see Messages).");
+  }
+  await logAudit({
+    action: "event_registration.remind_missing",
+    subject: "EventRegistration",
+    subjectId: id,
+    actorId: session.user.id,
+  });
   return { success: true, data: undefined };
 }
 

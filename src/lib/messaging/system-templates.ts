@@ -24,6 +24,7 @@ export type SystemTemplate = {
 };
 
 const EVENT_VARS = ["firstName", "eventTitle", "link", "closesOn"];
+const DETAILS_VARS = ["firstName", "eventTitle", "items", "link", "closesOn", "email"];
 const GUEST_VARS = ["firstName", "time", "link"];
 
 export const SYSTEM_TEMPLATES: SystemTemplate[] = [
@@ -41,6 +42,22 @@ export const SYSTEM_TEMPLATES: SystemTemplate[] = [
     description: "Email version of the reminder above.",
     channel: "EMAIL",
     variables: EVENT_VARS,
+    required: true,
+  },
+  {
+    name: "event_missing_details_sms",
+    label: "Event missing details (SMS)",
+    description: "Sent from an event's Registrations → Missing details list to people whose booking has blanks. {{items}} is the short list of what's missing. Also used for the WhatsApp button there.",
+    channel: "SMS",
+    variables: DETAILS_VARS,
+    required: true,
+  },
+  {
+    name: "event_missing_details_email",
+    label: "Event missing details (email)",
+    description: "Email version of the message above. {{items}} is the full list, {{email}} the address they sign in with.",
+    channel: "EMAIL",
+    variables: DETAILS_VARS,
     required: true,
   },
   {

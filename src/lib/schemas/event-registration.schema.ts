@@ -52,16 +52,41 @@ export function eventDayOptions(type: "days" | "nights", start: Date, end?: Date
   return out;
 }
 
-/** Fill days/nights options from the event dates (call when saving an event). */
-export function withEventDayOptions<T extends { type: RegistrationFieldType; options: string[] }>(
+/** The default form's arrival question: the one date that must fall around the event. */
+export const ARRIVAL_DATE_ID = "arrival_date";
+/** How early someone may arrive (setup crew, long journeys). */
+const EARLY_ARRIVAL_DAYS = 3;
+
+/** Allowed arrival dates (YYYY-MM-DD): a few days before the event to its last day. */
+export function arrivalRange(start: Date, end?: Date | null) {
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  return {
+    minDate: iso(new Date(start.getTime() - EARLY_ARRIVAL_DAYS * 86_400_000)),
+    maxDate: iso(end ?? start),
+  };
+}
+
+/** Fill days/nights options and the arrival date's range from the event dates (call when saving an event). */
+export function withEventDayOptions<T extends { id: string; type: RegistrationFieldType; options: string[] }>(
   fields: T[],
   start: Date,
   end?: Date | null,
 ): T[] {
-  return fields.map((f) =>
-    f.type === "days" || f.type === "nights" ? { ...f, options: eventDayOptions(f.type, start, end) } : f,
-  );
+  return fields.map((f) => {
+    if (f.type === "days" || f.type === "nights") return { ...f, options: eventDayOptions(f.type, start, end) };
+    if (f.type === "date" && f.id === ARRIVAL_DATE_ID) return { ...f, ...arrivalRange(start, end) };
+    return f;
+  });
 }
+
+/** "2026-12-30" → "Wed 30 Dec". */
+export const shortDay = (iso: string) =>
+  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
 
 /** Arrival time as a part of the day (the clock times give context). */
 export const ARRIVAL_BLOCKS = [
@@ -102,6 +127,9 @@ export const registrationFieldSchema = z
     options: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
     min: z.number().optional(),
     max: z.number().optional(),
+    /** Allowed dates (YYYY-MM-DD) for the arrival question; set from the event dates on save. */
+    minDate: z.iso.date().optional(),
+    maxDate: z.iso.date().optional(),
     required: z.boolean().default(false),
     scope: z.enum(["booking", "person"]).default("booking"),
     summary: z.boolean().default(false),
@@ -235,6 +263,13 @@ export function checkAnswer(
       if (f.type === "select" && !f.options.includes(text)) return err("Pick one of the options");
       const pattern = PATTERNS[f.type];
       if (pattern && !pattern[0].test(text)) return err(pattern[1]);
+      if (f.type === "date" && ((f.minDate && text < f.minDate) || (f.maxDate && text > f.maxDate))) {
+        return err(
+          f.minDate && f.maxDate
+            ? `Pick a date from ${shortDay(f.minDate)} to ${shortDay(f.maxDate)}`
+            : "That date is outside the allowed range",
+        );
+      }
       return ok(text);
     }
   }

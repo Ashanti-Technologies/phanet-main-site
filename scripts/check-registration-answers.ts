@@ -53,6 +53,17 @@ assert.equal(checkAnswer(field({ type: "time" }), "23:59").ok, true);
 assert.equal(checkAnswer(field({ type: "time" }), "24:00").ok, false);
 assert.equal(checkAnswer(field({ type: "datetime" }), "2026-12-01T09:30").ok, true);
 assert.equal(checkAnswer(field({ type: "datetime" }), "2026-12-01T").ok, false); // date without time
+// Arrival date: limited to around the event; other date questions aren't.
+const [arrival, birthday] = withEventDayOptions(
+  [field({ id: "arrival_date", type: "date" }), field({ id: "birthday", type: "date" })],
+  new Date("2026-12-30T00:00:00Z"),
+  new Date("2027-01-03T00:00:00Z"),
+);
+assert.deepEqual([arrival.minDate, arrival.maxDate], ["2026-12-27", "2027-01-03"]);
+for (const d of ["2026-12-27", "2026-12-30", "2027-01-03"]) assert.equal(checkAnswer(arrival, d).ok, true, d);
+for (const d of ["2026-11-30", "2026-12-26", "2027-01-04"]) assert.equal(checkAnswer(arrival, d).ok, false, d);
+assert.equal(checkAnswer(birthday, "1990-05-01").ok, true);
+assert.equal(parseRegistrationFields([arrival])[0].maxDate, "2027-01-03"); // survives the JSON column
 const many = field({ type: "checkboxes", options: ["A", "B", "C"], required: true });
 assert.deepEqual(checkAnswer(many, ["C", "A", "A"]), { ok: true, value: ["A", "C"] });
 assert.equal(checkAnswer(many, []).ok, false);

@@ -1314,24 +1314,26 @@ enum AgeGroup {
 
 /// One booking, filled in by `registrant` for themselves and/or others.
 model EventRegistration {
-  id             String                  @id @default(cuid())
-  eventId        String
-  event          Event                   @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  registrantId   String
-  registrant     Member                  @relation(fields: [registrantId], references: [id], onDelete: Cascade)
-  status         EventRegistrationStatus @default(CONFIRMED)
+  id                String                  @id @default(cuid())
+  eventId           String
+  event             Event                   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  registrantId      String
+  registrant        Member                  @relation(fields: [registrantId], references: [id], onDelete: Cascade)
+  status            EventRegistrationStatus @default(CONFIRMED)
   /// Answers to booking-scoped form fields, keyed by field id.
-  answers        Json?
-  attendees      EventAttendee[]
+  answers           Json?
+  attendees         EventAttendee[]
   /// Sum of attendee price snapshots
-  amountDue      Decimal                 @default(0) @db.Decimal(12, 2)
+  amountDue         Decimal                 @default(0) @db.Decimal(12, 2)
   /// Sum of non-voided linked incomes (syncRegistrationPayment)
-  amountPaid     Decimal                 @default(0) @db.Decimal(12, 2)
-  paidAt         DateTime?
-  incomes        Income[]
-  paymentIntents PaymentIntent[]
-  createdAt      DateTime                @default(now())
-  updatedAt      DateTime                @updatedAt
+  amountPaid        Decimal                 @default(0) @db.Decimal(12, 2)
+  paidAt            DateTime?
+  incomes           Income[]
+  paymentIntents    PaymentIntent[]
+  /// Last "please fill in missing details" message (src/lib/missing-details.ts)
+  detailsRemindedAt DateTime?
+  createdAt         DateTime                @default(now())
+  updatedAt         DateTime                @updatedAt
 
   @@unique([eventId, registrantId])
   @@index([eventId, status])

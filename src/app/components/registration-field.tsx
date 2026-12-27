@@ -190,6 +190,8 @@ export function RegistrationFieldInput({ field, id, value, onChange, error }: Pr
           placeholder={field.placeholder || "Pick a date"}
           fromYear={1925}
           toYear={new Date().getFullYear() + 5}
+          min={field.minDate}
+          max={field.maxDate}
           defaultMonth={new Date()}
         />
       );

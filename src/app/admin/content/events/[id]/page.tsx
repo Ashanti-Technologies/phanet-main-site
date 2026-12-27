@@ -13,6 +13,7 @@ import {
   isRegistrationOpen,
 } from "@/lib/event-registration";
 import { chargesFees } from "@/lib/event-fees";
+import { getMissingDetails } from "@/lib/missing-details";
 import { getRegistrationProgress } from "@/lib/registration-drafts";
 import {
   CATEGORY_LABELS,
@@ -57,7 +58,7 @@ export default async function EventPage({ params, searchParams }: Props) {
   const isCamp = event.type === "CAMP";
   // ponytail: loads every tab's data up front; fine for camp-sized events.
   const showFees = chargesFees(event.paymentMode);
-  const [rows, rooms, pending, progress, candidates] = await Promise.all([
+  const [rows, rooms, pending, progress, candidates, missing] = await Promise.all([
     canSeePeople
       ? getEventAttendeeRows(id).then((rs) =>
           // Rows go to client tables; contact only for members.contact.
@@ -68,6 +69,7 @@ export default async function EventPage({ params, searchParams }: Props) {
     canSeePeople && event.paymentMode === "ONLINE" ? getPendingPaymentBookings(id) : [],
     canSeePeople ? getRegistrationProgress(id) : null,
     canSeePeople ? getCompareCandidates(event) : null,
+    canSeePeople ? getMissingDetails(event) : [],
   ]);
   // Analytics compares sign-ups with an earlier event (?compare=<id>, default: same category).
   const { compare: compareParam } = await searchParams;
@@ -254,6 +256,7 @@ export default async function EventPage({ params, searchParams }: Props) {
               showFees={showFees}
               pending={pending}
               progress={progress!}
+              missing={missing}
               canManage={canManage}
               showContact={showContact}
             />

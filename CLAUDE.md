@@ -12,7 +12,7 @@ The Prisma client is generated into `src/app/generated/prisma` (note: inside `sr
 
 ## Environment
 
-Required env vars (see `.env`): `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `RESEND_API_KEY`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `GROQ_API_KEY`, `YOUTUBE_API_KEY`, `PAYSTACK_SECRET_KEY` (online giving; the Paystack webhook URL is `/api/payments/paystack/webhook`). Optional: `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` (WhatsApp; webhook at `/api/messaging/whatsapp/webhook`), `LOG_LEVEL` (debug|info|warn|error; default debug in dev, info in prod), `LOG_PRISMA_QUERIES=1` (log every Prisma query at debug).
+Required env vars (see `.env`): `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `RESEND_API_KEY`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `GROQ_API_KEY`, `YOUTUBE_API_KEY`, `PAYSTACK_SECRET_KEY` (online giving; the Paystack webhook URL is `/api/payments/paystack/webhook`). Optional: `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` (WhatsApp; webhook at `/api/messaging/whatsapp/webhook`), `EVENT_SMS_SENDER_ID` (sender name on event registration texts; max 11 characters and approved by the SMS provider, else the provider default), `LOG_LEVEL` (debug|info|warn|error; default debug in dev, info in prod), `LOG_PRISMA_QUERIES=1` (log every Prisma query at debug).
 
 ## Architecture
 
@@ -62,6 +62,10 @@ The system prompt in `src/lib/elim.ts` (shared by the website chat and the Whats
 ### Analytics
 
 `/admin/analytics/*` (was Reports; `/admin/reports/*` redirects) is gated on `read Report`; permission keys stay `reports.view`/`reports.export`. Data comes from `src/lib/reports.ts`. The Geography map counts only linked locations (`countryId`/`regionId`/`cityId`, never the text `country` column, which defaults to "Ghana") and shows counts only, never individual people. Map shapes are static files in `public/geo/`, built by `pnpm tsx scripts/build-geo.ts`. Each country zooms to its first-level regions (`public/geo/regions/XX.json`, geoBoundaries, credit shown on the map). Region names are matched with `regionKey`; members in regions without a matching shape show as town bubbles. Self-check: `pnpm tsx scripts/geo-analytics-check.ts`.
+
+### Missing booking details
+
+`src/lib/missing-details.ts` finds confirmed bookings with blank required answers (by the form's own rules, so late-added questions are covered) and powers Registrations → Missing details. Reminders are sent by an admin, never by a cron, and claim `EventRegistration.detailsRemindedAt` first. The `arrival_date` question's `minDate`/`maxDate` come from the event dates on save (`withEventDayOptions`). Self-checks: `pnpm tsx scripts/missing-details-check.ts`, and `scripts/missing-details-send-check.ts` (local test DB).
 
 ### Automatic messages
 

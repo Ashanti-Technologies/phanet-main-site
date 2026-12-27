@@ -52,5 +52,6 @@ export function fillShareMessage(template: string | null | undefined, vars: Shar
 
 // Not wa.me: its redirect to api.whatsapp.com replaces every emoji with U+FFFD (shown as "?"),
 // and WhatsApp then drops the garbled text, leaving only the link.
-export const whatsappShareUrl = (text: string) =>
-  `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
+/** `phone` (digits with country code) opens that person's chat; without it, WhatsApp asks who to send to. */
+export const whatsappShareUrl = (text: string, phone?: string) =>
+  `https://api.whatsapp.com/send?${phone ? `phone=${phone}&` : ""}text=${encodeURIComponent(text)}`;

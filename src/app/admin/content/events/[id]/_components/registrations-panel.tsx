@@ -3,12 +3,14 @@ import { BedDouble, Download } from "lucide-react";
 import { feeTotals, type AttendeeRow, type PendingBooking } from "@/lib/event-registration";
 import { formatMoney, relTime } from "@/lib/format";
 import type { RegistrationField } from "@/lib/schemas/event-registration.schema";
+import type { MissingDetailsRow } from "@/lib/missing-details";
 import type { RegistrationProgress } from "@/lib/registration-drafts";
 import { Button } from "@/app/components/ui/button";
 import { TabsContent } from "@/app/components/animate-ui/components/animate/tabs";
 import { ClearPendingButton } from "./payment-actions";
 import { AttendeesTable } from "./attendees-table";
 import { DraftsTable } from "./drafts-table";
+import { MissingDetailsTable } from "./missing-details-table";
 import { RegistrationViews } from "./registration-views";
 
 export function RegistrationsPanel({
@@ -19,6 +21,7 @@ export function RegistrationsPanel({
   showFees,
   pending,
   progress,
+  missing,
   canManage,
   showContact,
 }: {
@@ -32,6 +35,8 @@ export function RegistrationsPanel({
   pending: PendingBooking[];
   /** Registration funnel and unfinished forms. */
   progress: RegistrationProgress;
+  /** Confirmed bookings with blanks or a corrected date. */
+  missing: MissingDetailsRow[];
   /** May open, remind and discard drafts (events.manage). */
   canManage: boolean;
   /** May see email/phone (members.contact). */
@@ -45,6 +50,9 @@ export function RegistrationsPanel({
   const drafts = showContact
     ? progress.inProgress
     : progress.inProgress.map((d) => ({ ...d, email: "", phone: null }));
+  const missingRows = showContact
+    ? missing
+    : missing.map((m) => ({ ...m, email: null, phone: null, whatsappUrl: null }));
 
   return (
     <div className="space-y-6">
@@ -89,6 +97,7 @@ export function RegistrationsPanel({
       <RegistrationViews
         views={[
           { value: "registered", label: "Registered", count: rows.length },
+          ...(missing.length ? [{ value: "missing", label: "Missing details", count: missing.length }] : []),
           { value: "in-progress", label: "In progress", count: drafts.length },
           ...(pending.length ? [{ value: "pending", label: "Awaiting payment", count: pending.length }] : []),
         ]}
@@ -96,6 +105,11 @@ export function RegistrationsPanel({
         <TabsContent value="registered">
           <AttendeesTable rows={rows} fields={fields} showRoom={isCamp} showFees={showFees} showContact={showContact} />
         </TabsContent>
+        {missing.length > 0 && (
+          <TabsContent value="missing" className="space-y-3">
+            <MissingDetailsTable eventId={eventId} rows={missingRows} canManage={canManage} showContact={showContact} />
+          </TabsContent>
+        )}
         <TabsContent value="in-progress" className="space-y-3">
           <p className="text-sm text-muted-foreground">
             Started but not finished. Reminders go out automatically after a day without activity.

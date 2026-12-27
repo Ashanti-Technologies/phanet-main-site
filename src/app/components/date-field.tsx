@@ -69,13 +69,22 @@ export function DateField({
   fromYear = 1925,
   toYear = new Date().getFullYear(),
   defaultMonth = new Date(2000, 0),
+  min,
+  max,
 }: {
   value: string | null;
   onChange: (value: string | null) => void;
   placeholder?: string;
+  /** Only allow dates from/to these (YYYY-MM-DD, inclusive). */
+  min?: string;
+  max?: string;
 } & YearBounds) {
   const [open, setOpen] = useState(false);
   const selected = parseISODate(value);
+  const minDay = parseISODate(min ?? null);
+  const maxDay = parseISODate(max ?? null);
+  // Open where dates can be picked, even if the saved one is out of range.
+  const inRange = selected && !(minDay && selected < minDay) && !(maxDay && selected > maxDay);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -94,9 +103,10 @@ export function DateField({
             setOpen(false);
           }}
           captionLayout="dropdown"
-          startMonth={new Date(fromYear, 0)}
-          endMonth={new Date(toYear, 11)}
-          defaultMonth={selected ?? defaultMonth}
+          startMonth={minDay ?? new Date(fromYear, 0)}
+          endMonth={maxDay ?? new Date(toYear, 11)}
+          defaultMonth={inRange ? selected : (minDay ?? defaultMonth)}
+          disabled={[...(minDay ? [{ before: minDay }] : []), ...(maxDay ? [{ after: maxDay }] : [])]}
         />
       </PopoverContent>
     </Popover>

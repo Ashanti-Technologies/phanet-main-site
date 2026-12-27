@@ -23,6 +23,21 @@ export const REMIND_AFTER_MS = 24 * 3600_000;
 export const REMIND_GAP_MS = 3 * 24 * 3600_000;
 export const maxReminders = (emailVerified: boolean) => (emailVerified ? 2 : 1);
 
+/** "Monday 28 December": last day to register or change a booking. */
+export const registrationClosesOn = (event: { registrationClosesAt: Date | null; date: Date }) =>
+  (event.registrationClosesAt ?? event.date).toLocaleDateString("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone: "Africa/Accra",
+  });
+
+/**
+ * Sender name on event registration texts: at most 11 characters and approved
+ * by the SMS provider, or texts fail. Unset = the provider's usual sender.
+ */
+export const eventSmsSender = () => process.env.EVENT_SMS_SENDER_ID || undefined;
+
 /** What the admin sees: the funnel plus everyone still part-way through. */
 export async function getRegistrationProgress(eventId: string) {
   const drafts = await prisma.eventRegistrationDraft.findMany({
@@ -137,14 +152,7 @@ export async function sendDraftReminder(draftId: string, expectedSent: number, a
   // Directory name over the Google profile name (e.g. "Alberta_Bertie Phanet").
   const first = (user.member?.fullName || user.name).trim().split(/\s+/)[0] || "there";
   const url = registerEmailUrl(event.slug);
-  const closes = (event.registrationClosesAt ?? event.date).toLocaleDateString("en-GB", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    timeZone: "Africa/Accra",
-  });
-
-  const vars = { firstName: first, eventTitle: event.title, link: url, closesOn: closes };
+  const vars = { firstName: first, eventTitle: event.title, link: url, closesOn: registrationClosesOn(event) };
   const logged = { memberId: user.member?.id, actorId, batchName: `Registration reminder — ${event.title}` };
   try {
     if (email) {
@@ -163,7 +171,11 @@ export async function sendDraftReminder(draftId: string, expectedSent: number, a
       });
     }
     if (smsBody) {
-      const sms = await getMessagingService("SMS").send({ to: phone, body: renderTemplate(smsBody, vars) });
+      const sms = await getMessagingService("SMS").send({
+        to: phone,
+        body: renderTemplate(smsBody, vars),
+        from: eventSmsSender(),
+      });
       if (!sms.ok) log.error("registration-drafts", "reminder sms failed", { draftId, err: sms.error });
       await logAutoSend({
         ...logged,
