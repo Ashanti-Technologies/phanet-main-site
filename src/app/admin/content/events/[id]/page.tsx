@@ -32,6 +32,7 @@ import { EventMoreMenu } from "./_components/event-actions";
 import { OverviewPanel, type ChecklistItem } from "./_components/overview-panel";
 import { RegistrationsPanel } from "./_components/registrations-panel";
 import { AnalyticsPanel } from "./_components/analytics-panel";
+import { AttendancePanel } from "./_components/attendance-panel";
 import { RoomsPanel } from "./_components/rooms-panel";
 
 export const dynamic = "force-dynamic";
@@ -48,12 +49,15 @@ export default async function EventPage({ params, searchParams }: Props) {
 
   // Registrations and rooms show people's details → only for roles with
   // registration access (content editors still get the overview and Edit).
-  const [canSeePeople, canEdit, canExport, canManage, showContact] = await Promise.all([
+  const [canSeePeople, canEdit, canExport, canManage, showContact, canSeeAttendance, canCheckIn, canSetUpCheckIn] = await Promise.all([
     can("read", "EventRegistration"),
     can("update", "Event"),
     can("export", "EventRegistration"),
     can("update", "EventRegistration"),
     can("read", "MemberContact"),
+    can("read", "Attendance"),
+    can("create", "Attendance"),
+    can("update", "Service"),
   ]);
   const isCamp = event.type === "CAMP";
   // ponytail: loads every tab's data up front; fine for camp-sized events.
@@ -83,6 +87,9 @@ export default async function EventPage({ params, searchParams }: Props) {
   // Keep the tab after registration is switched off, if people registered.
   const showRegistrations =
     !!rows && (event.registrationEnabled || rows.length > 0 || !!progress?.inProgress.length);
+
+  const showAttendance =
+    (canSeeAttendance || canCheckIn || canSetUpCheckIn) && (event.registrationEnabled || isCamp || !!event.checkInCode);
 
   const fields = parseRegistrationFields(event.registrationFields);
   const editHref = `/admin/content/events/${event.id}/edit`;
@@ -130,6 +137,7 @@ export default async function EventPage({ params, searchParams }: Props) {
           { value: "analytics", label: "Analytics" },
         ]
       : []),
+    ...(showAttendance ? [{ value: "attendance", label: "Attendance" }] : []),
     ...(rooms
       ? [
           unassigned
@@ -278,6 +286,17 @@ export default async function EventPage({ params, searchParams }: Props) {
                 curve: compareCurve?.curve ?? null,
                 eventDate: compareCurve?.date.toISOString() ?? null,
               }}
+            />
+          </TabsContent>
+        )}
+        {showAttendance && (
+          <TabsContent value="attendance">
+            <AttendancePanel
+              event={event}
+              canView={canSeeAttendance}
+              canCheckIn={canCheckIn}
+              canSetUp={canSetUpCheckIn}
+              canExport={canExport}
             />
           </TabsContent>
         )}

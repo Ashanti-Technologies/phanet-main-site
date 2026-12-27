@@ -135,7 +135,7 @@ const TOOLS: AskTool[] = [
     name: "service_attendance",
     label: "Service attendance",
     example: "What was our average Sunday attendance last month?",
-    description: "Services in a date range (default last 90 days) with check-in counts and the average.",
+    description: "Church services in a date range (default last 90 days) with check-in counts and the average. Sessions at events and camps are not included.",
     parameters: RANGE,
     need: ["read", "Attendance"],
     run: serviceAttendance,
@@ -594,7 +594,7 @@ async function memberAnalyze(args: Args, scope: Scope) {
 async function serviceAttendance(args: Args) {
   const { from, end, label } = range(args, 90);
   const services = await prisma.service.findMany({
-    where: { date: { gte: from, lt: end } },
+    where: { date: { gte: from, lt: end }, eventId: null },
     orderBy: { date: "desc" },
     take: 60,
     select: { title: true, date: true, location: true, _count: { select: { attendance: true } } },

@@ -1,6 +1,6 @@
 import { requirePermission } from "@/lib/auth-guard";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Edit } from "lucide-react";
 import { getService, getAttendanceForService } from "@/actions/attendance";
 import { Button } from "@/app/components/ui/button";
@@ -24,6 +24,7 @@ export default async function CheckInPage({
     getAttendanceForService(id),
   ]);
   if (!service) notFound();
+  if (service.eventId) redirect(`/admin/check-in/${service.eventId}?session=${id}`);
 
   return (
     <div className="space-y-6">

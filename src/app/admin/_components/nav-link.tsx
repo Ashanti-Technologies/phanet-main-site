@@ -35,6 +35,7 @@ import {
   Images,
   Quote,
   UserPlus,
+  UserCheck,
   Sparkles,
   type LucideIcon,
   Globe,
@@ -64,6 +65,7 @@ export type NavIconName =
   | "templates"
   | "batches"
   | "services"
+  | "checkIn"
   | "tasks"
   | "reports"
   | "geography"
@@ -78,6 +80,7 @@ export type NavIconName =
   | "general";
 
 const icons: Record<NavIconName, LucideIcon> = {
+  checkIn: UserCheck,
   dashboard: LayoutDashboard,
   ask: Sparkles,
   events: CalendarDays,

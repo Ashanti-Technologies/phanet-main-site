@@ -8,6 +8,7 @@ import { prisma } from "@/lib/database";
 import { auth, getServerAuthSession } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { requirePermission } from "@/lib/auth-guard";
+import { ensureArrival, saveCheckIns } from "@/lib/check-in";
 import {
   findMemberByContact,
   getKnownPeople,
@@ -687,11 +688,18 @@ export async function setAttendeeCheckIn(
   checkedIn: boolean,
 ): Promise<Result> {
   const session = await requirePermission("update", "EventRegistration");
-  const attendee = await prisma.eventAttendee.update({
+  const attendee = await prisma.eventAttendee.findUnique({
     where: { id: String(attendeeId) },
-    data: { checkedInAt: checkedIn ? new Date() : null },
-    select: { eventId: true },
+    select: { eventId: true, memberId: true, event: { select: { id: true, date: true } } },
   });
+  if (!attendee) return fail("That person is no longer on a booking.");
+  // Same record the check-in screen writes, so the two always agree.
+  const serviceId = await ensureArrival(attendee.event);
+  if (checkedIn) {
+    await saveCheckIns(serviceId, [{ memberId: attendee.memberId }], { method: "MANUAL", userId: session.user.id });
+  } else {
+    await prisma.attendance.deleteMany({ where: { serviceId, memberId: attendee.memberId } });
+  }
   await logAudit({
     action: checkedIn ? "event_attendee.check_in" : "event_attendee.undo_check_in",
     subject: "EventAttendee",

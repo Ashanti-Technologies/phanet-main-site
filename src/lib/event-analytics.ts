@@ -50,7 +50,7 @@ export type Filters = Partial<Record<Dimension, string[]>>;
 const BLANKS = new Set<string>(["Not set", "Not given", "No price"]);
 export const isBlank = (label: string) => BLANKS.has(label);
 
-const titleCase = (v: string) => (v ? v.charAt(0) + v.slice(1).toLowerCase().replaceAll("_", " ") : "");
+export const titleCase = (v: string) => (v ? v.charAt(0) + v.slice(1).toLowerCase().replaceAll("_", " ") : "");
 
 /** Server-side projection: drops contact fields and answers the dashboard never shows. */
 export function toAnalyticsRow(
@@ -86,9 +86,12 @@ export function toAnalyticsRow(
   };
 }
 
-export const dimValue = (r: AnalyticsRow, d: Dimension) => r[d] || DIMENSIONS[d].empty;
+/** Anything carrying some of the dimensions: a registration, or a person seen at the event. */
+type HasDims = Partial<Record<Dimension, string>>;
 
-export function applyFilters(rows: AnalyticsRow[], filters: Filters) {
+export const dimValue = (r: HasDims, d: Dimension) => r[d] || DIMENSIONS[d].empty;
+
+export function applyFilters<T extends HasDims>(rows: T[], filters: Filters): T[] {
   const active = (Object.entries(filters) as [Dimension, string[]][]).filter(([, v]) => v.length);
   if (!active.length) return rows;
   return rows.filter((r) => active.every(([d, values]) => values.includes(dimValue(r, d))));
@@ -106,7 +109,7 @@ export function tally<T>(rows: T[], key: (r: T) => string, emptyLabel = "Not giv
   );
 }
 
-export const countBy = (rows: AnalyticsRow[], d: Dimension) => tally(rows, (r) => r[d], DIMENSIONS[d].empty);
+export const countBy = (rows: HasDims[], d: Dimension) => tally(rows, (r) => r[d] ?? "", DIMENSIONS[d].empty);
 
 /** The top `n` answers, the rest folded into "N more", blanks kept (last). */
 export function topN(counts: [string, number][], n: number): [string, number][] {

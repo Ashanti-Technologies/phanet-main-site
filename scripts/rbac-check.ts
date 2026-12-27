@@ -95,6 +95,18 @@ expect(typeLevel([finance], "update", "Expense"), "finance edits expenses");
 expect(!typeLevel([finance], "approve", "Expense"), "edit doesn't imply approve");
 expect(!typeLevel([finance], "export", "Income"), "edit doesn't imply export");
 
+// Event check-in: one permission runs the whole door, and nothing beyond it
+const door = { permissions: ["services.checkin"], unitId: null };
+expect(typeLevel([door], "create", "Attendance"), "check-in permission alone checks people in");
+for (const [action, subj] of [
+  ["read", "EventRegistration"], ["update", "EventRegistration"], ["read", "Income"], ["read", "MemberContact"],
+  ["read", "Member"], ["update", "Service"], ["export", "EventRegistration"],
+]) {
+  expect(!typeLevel([door], action, subj), `check-in permission doesn't ${action} ${subj}`);
+}
+expect(!typeLevel([editor], "create", "Attendance"), "other roles can't check people in");
+expect(!typeLevel([{ ...door, unitId: UNIT_A }], "create", "Attendance"), "check-in can't be limited to a unit");
+
 // Contact details: separate from viewing members, unit-limited like it
 const viewerNoContact = { permissions: ["members.view"], unitId: null };
 const leaderWithContact = { permissions: [...leaderA.permissions, "members.contact"], unitId: UNIT_A };
@@ -166,6 +178,8 @@ const PUBLIC_ACTIONS = new Set([
   "projects.getProjects", // public project list
   "projects.markProjectAsFulfilled", // delegates to updateProjectStatus
   "proof-uploads.getProofsByProject", // public proof gallery
+  "self-check-in.lookupForSelfCheckIn", // needs the event's link + a booking's phone; names cut short
+  "self-check-in.selfCheckIn", // same, and re-checks the people on save
 ]);
 // Public modules still have admin-only exports; those must be checked.
 const MUST_CHECK = new Set([
@@ -180,6 +194,7 @@ const WRITE_CHECK = /require(?:Permission|OrgWide|NotePermission)\(\s*[^)]*"(?:c
 const NO_AUDIT = new Set<string>([
   // Reads behind a write permission
   "attendance.searchMembersForCheckIn",
+  "check-in.getDesk",
   "cms.listFeeFunds",
   "finance.searchMembersForFinance",
   "households.searchMembersForHousehold",
@@ -189,6 +204,7 @@ const NO_AUDIT = new Set<string>([
   "library.signLibraryUpload", // signs an upload; saving the publication is audited
   // Audited elsewhere
   "attendance.recordAttendance", // the row keeps checkedInById + checkedInAt
+  "check-in.checkInPeople", // same
   "event-registrations.adminSaveRegistration", // saveRegistration() logs it
   "event-registrations.adminSaveRegistrationDraft", // autosave; the submit is audited
 ]);

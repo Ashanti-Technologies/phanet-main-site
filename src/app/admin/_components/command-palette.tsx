@@ -29,6 +29,7 @@ import {
   Wallet,
   Quote,
   UserPlus,
+  UserCheck,
   Sparkles,
 } from "lucide-react";
 
@@ -100,6 +101,13 @@ export function CommandPalette({ allowed }: { allowed: string[] }) {
           icon: <CalendarDays className="h-4 w-4" />,
           href: "/admin/content/events",
           onSelect: go("/admin/content/events"),
+        },
+        {
+          label: "Check-in",
+          icon: <UserCheck className="h-4 w-4" />,
+          href: "/admin/check-in",
+          onSelect: go("/admin/check-in"),
+          keywords: ["attendance", "arrival", "session", "door", "headcount"],
         },
         {
           label: "Pages",
