@@ -157,16 +157,13 @@ export async function getGuests({ filter = "new", unit }: { filter?: GuestFilter
   const scoped = await guestScope("read");
   const contactScope = await scopeOf("read", "MemberContact");
 
-  const where: Prisma.GuestWhereInput = {
-    AND: [
-      scoped,
-      STATUS_WHERE[filter],
-      unit === "national" ? { unitId: null } : unit ? { unitId: unit } : {},
-    ],
-  };
+  const unitWhere: Prisma.GuestWhereInput = unit === "national" ? { unitId: null } : unit ? { unitId: unit } : {};
+  const where: Prisma.GuestWhereInput = { AND: [scoped, STATUS_WHERE[filter], unitWhere] };
   const since = new Date(Date.now() - 90 * 86_400_000);
 
-  const [rows, total, waiting, welcomed, stayed] = await Promise.all([
+  const tabCount = (f: GuestFilter) => prisma.guest.count({ where: { AND: [scoped, STATUS_WHERE[f], unitWhere] } });
+
+  const [rows, total, waiting, welcomed, stayed, newCount, activeCount, doneCount] = await Promise.all([
     prisma.guest.findMany({
       where,
       orderBy: { createdAt: "desc" },
@@ -202,6 +199,9 @@ export async function getGuests({ filter = "new", unit }: { filter?: GuestFilter
     prisma.guest.count({
       where: { AND: [scoped, { createdAt: { gte: since } }, { member: { status: { in: ["REGULAR", "MEMBER"] } } }] },
     }),
+    tabCount("new"),
+    tabCount("active"),
+    tabCount("done"),
   ]);
 
   const guests = rows.map(({ member, ...g }) => {
@@ -223,7 +223,12 @@ export async function getGuests({ filter = "new", unit }: { filter?: GuestFilter
     };
   });
 
-  return { guests, stats: { total, waiting, welcomed, stayed } };
+  return {
+    guests,
+    stats: { total, waiting, welcomed, stayed },
+    /** Per status tab, within the chosen chapter. */
+    counts: { new: newCount, active: activeCount, done: doneCount },
+  };
 }
 
 export async function getGuestChapters() {

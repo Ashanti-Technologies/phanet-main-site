@@ -54,8 +54,8 @@ export function KpiCard({
         </CardTitle>
       </CardHeader>
       <CardContent className="px-5">
-        <div className="flex items-baseline justify-between gap-2">
-          <p className="font-mono text-2xl font-semibold tabular-nums tracking-tight">{value}</p>
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+          <p className="whitespace-nowrap font-mono text-2xl font-semibold tabular-nums tracking-tight">{value}</p>
           {delta !== undefined && (
           <span
             className={cn(

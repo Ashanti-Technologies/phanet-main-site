@@ -9,12 +9,13 @@ import { Input } from "@/app/components/ui/input";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/app/components/ui/dialog";
-import { ErrorBox, Field, OptionSelect } from "../../_components/form-bits";
+import { ErrorBox, Field, OptionSelect, errorText } from "@/app/admin/_components/form-bits";
 
 export type BudgetOptions = {
   categories: { value: string; label: string }[];
@@ -60,7 +61,7 @@ export function BudgetDialog({ options, budget }: { options: BudgetOptions; budg
         if (!budget) setV(blank());
         router.refresh();
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to save");
+        setError(errorText(err, "That didn't save. Check the entries and try again."));
       }
     });
   }
@@ -90,10 +91,13 @@ export function BudgetDialog({ options, budget }: { options: BudgetOptions; budg
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{budget ? "Edit budget" : "New budget"}</DialogTitle>
+          <DialogDescription>
+            Paid expenses dated inside the period count against it. Leave category or church unit empty to cover all of them.
+          </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
-          <Field label="Name *">
-            <Input value={v.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. 2026 Utilities" required />
+          <Field label="Name" required>
+            <Input value={v.name} onChange={(e) => set("name", e.target.value)} placeholder="2026 Utilities" required />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Category">
@@ -102,14 +106,14 @@ export function BudgetDialog({ options, budget }: { options: BudgetOptions; budg
             <Field label="Church unit">
               <OptionSelect value={v.churchUnitId} onChange={(x) => set("churchUnitId", x)} options={options.units} placeholder="Whole ministry" none="Whole ministry" />
             </Field>
-            <Field label="From *">
+            <Field label="From" required>
               <Input type="date" value={v.periodStart} onChange={(e) => set("periodStart", e.target.value)} required />
             </Field>
-            <Field label="To *">
+            <Field label="To" required>
               <Input type="date" value={v.periodEnd} onChange={(e) => set("periodEnd", e.target.value)} required />
             </Field>
           </div>
-          <Field label="Amount (GH₵) *">
+          <Field label="Amount (GH₵)" required>
             <Input inputMode="decimal" value={v.amount} onChange={(e) => set("amount", e.target.value)} placeholder="0.00" required />
           </Field>
           <ErrorBox error={error} />

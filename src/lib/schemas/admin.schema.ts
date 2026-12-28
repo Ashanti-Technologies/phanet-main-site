@@ -20,13 +20,15 @@ export type AccessGrantInput = z.input<typeof accessGrantSchema>;
 
 export const prayerRequestUpdateSchema = z.object({
   id: z.cuid(),
-  status: z.enum(["NEW", "IN_PRAYER", "PRAYED", "ARCHIVED"]),
+  // Left out = keep it (saving a note must not re-stamp or revert the status).
+  status: z.enum(["NEW", "IN_PRAYER", "PRAYED", "ARCHIVED"]).optional(),
   adminNote: z.string().trim().optional(),
 });
 
 export const manualFinanceUpdateSchema = z.object({
   id: z.cuid(),
-  status: z.enum(["PENDING", "CONFIRMED", "CANCELLED"]),
+  // Every field: left out = keep what is stored (payments sync status and amount from the ledger).
+  status: z.enum(["PENDING", "CONFIRMED", "CANCELLED"]).optional(),
   confirmedAmount: z.coerce.number().positive().optional().nullable(),
   confirmedAt: z.coerce.date().optional().nullable(),
   paymentNote: z.string().trim().optional(),

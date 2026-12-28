@@ -200,6 +200,7 @@ const NO_AUDIT = new Set<string>([
   "households.searchMembersForHousehold",
   "member-import.previewMemberImport", // the import itself is audited
   "messages.resolveSegment", // the send is audited
+  "messages.previewEmail", // renders a preview, sends nothing
   "gallery.signGalleryUpload", // signs an upload; adding the photos is audited
   "library.signLibraryUpload", // signs an upload; saving the publication is audited
   // Audited elsewhere

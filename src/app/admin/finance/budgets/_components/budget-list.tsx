@@ -37,9 +37,6 @@ export function BudgetList({
   options: BudgetOptions;
   canEdit: boolean;
 }) {
-  if (budgets.length === 0) {
-    return <p className="py-6 text-center text-sm text-muted-foreground">No budgets yet.</p>;
-  }
   return (
     <div className="divide-y">
       {budgets.map((b) => (

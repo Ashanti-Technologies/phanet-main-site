@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { recordIncome, recordServiceCollection, searchMembersForFinance } from "@/actions/finance";
 import type { PaymentMethodKey } from "@/lib/schemas/finance.schema";
-import { formatMoney } from "@/lib/format";
+import { formatDate, formatMoney } from "@/lib/format";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
 import { Textarea } from "@/app/components/ui/textarea";
@@ -18,7 +18,7 @@ import {
 } from "@/app/components/animate-ui/components/animate/tabs";
 import { METHOD_OPTIONS, todayInput } from "../../../_components/labels";
 import { MemberPicker, type MemberOption } from "@/app/admin/_components/member-picker";
-import { ErrorBox, Field, OptionSelect } from "../../../_components/form-bits";
+import { ErrorBox, Field, OptionSelect, errorText } from "@/app/admin/_components/form-bits";
 
 type Option = { id: string; name: string };
 type ServiceOption = { id: string; title: string; date: string };
@@ -61,9 +61,14 @@ function SingleGiftForm({
   const [member, setMember] = useState<MemberOption | null>(commitment?.member ?? null);
   const set = <K extends keyof typeof v>(k: K, val: (typeof v)[K]) => setV((p) => ({ ...p, [k]: val }));
 
-  function submit(e: React.FormEvent) {
+  const [saved, setSaved] = useState<string | null>(null);
+
+  function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    // "Record and add another" keeps the fund, date, method and service for the next gift.
+    const another = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "another";
     setError(null);
+    setSaved(null);
     startTransition(async () => {
       try {
         await recordIncome({
@@ -72,12 +77,17 @@ function SingleGiftForm({
           donorName: member ? null : v.donorName,
           commitmentId: commitment?.id ?? null,
         });
-        router.push(
-          commitment ? `/admin/projects/${commitment.projectId}/commitments` : "/admin/finance/income",
-        );
+        if (another) {
+          setSaved(`Recorded ${formatMoney(Number(v.amount.replace(/,/g, "")))} from ${member?.fullName ?? (v.donorName || "an anonymous giver")}.`);
+          setV((p) => ({ ...p, amount: "", reference: "", donorName: "", note: "" }));
+          setMember(null);
+          router.refresh();
+          return;
+        }
+        router.push(commitment ? `/admin/projects/${commitment.projectId}?tab=pledges` : "/admin/finance/income");
         router.refresh();
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to save");
+        setError(errorText(err, "That didn't save. Check the entries and try again."));
       }
     });
   }
@@ -90,7 +100,7 @@ function SingleGiftForm({
         </p>
       )}
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Fund *">
+        <Field label="Fund" required>
           <OptionSelect
             value={v.fundId}
             onChange={(x) => set("fundId", x)}
@@ -98,13 +108,13 @@ function SingleGiftForm({
             placeholder="Choose a fund"
           />
         </Field>
-        <Field label="Amount (GH₵) *">
+        <Field label="Amount (GH₵)" required>
           <Input inputMode="decimal" value={v.amount} onChange={(e) => set("amount", e.target.value)} placeholder="0.00" required />
         </Field>
-        <Field label="Date received *">
+        <Field label="Date received" required>
           <Input type="date" value={v.receivedAt} onChange={(e) => set("receivedAt", e.target.value)} required />
         </Field>
-        <Field label="Method *">
+        <Field label="Method" required>
           <OptionSelect
             value={v.method}
             onChange={(x) => set("method", x as PaymentMethodKey)}
@@ -115,7 +125,7 @@ function SingleGiftForm({
         <Field label="Member">
           <MemberPicker value={member} onChange={setMember} search={searchMembersForFinance} />
         </Field>
-        <Field label="Or name (visitor / anonymous)">
+        <Field label="Giver name, if not a member">
           <Input
             value={member ? "" : v.donorName}
             onChange={(e) => set("donorName", e.target.value)}
@@ -130,7 +140,7 @@ function SingleGiftForm({
           <OptionSelect
             value={v.serviceId}
             onChange={(x) => set("serviceId", x)}
-            options={services.map((s) => ({ value: s.id, label: s.title }))}
+            options={services.map((s) => ({ value: s.id, label: `${s.title} · ${formatDate(s.date)}` }))}
             placeholder="Not tied to a service"
             none="Not tied to a service"
           />
@@ -140,13 +150,24 @@ function SingleGiftForm({
         <Textarea value={v.note} onChange={(e) => set("note", e.target.value)} rows={2} />
       </Field>
       <ErrorBox error={error} />
-      <div className="flex justify-end gap-2 border-t pt-4">
-        <Button type="button" variant="outline" onClick={() => router.back()} disabled={pending}>
-          Cancel
-        </Button>
+      {saved && (
+        <p role="status" className="rounded-md border bg-muted/40 p-3 text-sm">
+          {saved}
+        </p>
+      )}
+      {/* Reversed so "Record income" is first in the DOM: Enter submits a form's first submit button. */}
+      <div className="flex flex-row-reverse flex-wrap justify-start gap-2 border-t pt-4">
         <Button type="submit" disabled={pending || !v.fundId}>
           {pending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           Record income
+        </Button>
+        {!commitment && (
+          <Button type="submit" value="another" variant="outline" disabled={pending || !v.fundId}>
+            Record and add another
+          </Button>
+        )}
+        <Button type="button" variant="outline" onClick={() => router.back()} disabled={pending}>
+          Cancel
         </Button>
       </div>
     </form>
@@ -171,7 +192,7 @@ function CollectionForm({ funds, services }: { funds: Option[]; services: Servic
   ]);
 
   const filled = lines.filter((l) => l.amount.trim());
-  const total = filled.reduce((s, l) => s + (Number(l.amount.replace(/,/g, "")) || 0), 0);
+  const total = filled.reduce((s, l) => s + Math.round((Number(l.amount.replace(/,/g, "")) || 0) * 100), 0) / 100;
 
   function update(key: number, patch: Partial<Line>) {
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -197,7 +218,7 @@ function CollectionForm({ funds, services }: { funds: Option[]; services: Servic
         router.push("/admin/finance/income");
         router.refresh();
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to save");
+        setError(errorText(err, "That didn't save. Check the entries and try again."));
       }
     });
   }
@@ -209,12 +230,12 @@ function CollectionForm({ funds, services }: { funds: Option[]; services: Servic
           <OptionSelect
             value={serviceId}
             onChange={pickService}
-            options={services.map((s) => ({ value: s.id, label: s.title }))}
+            options={services.map((s) => ({ value: s.id, label: `${s.title} · ${formatDate(s.date)}` }))}
             placeholder="Choose a service"
             none="No service (other meeting)"
           />
         </Field>
-        <Field label="Date counted *">
+        <Field label="Date counted" required>
           <Input type="date" value={receivedAt} onChange={(e) => setReceivedAt(e.target.value)} required />
         </Field>
       </div>
@@ -227,27 +248,29 @@ function CollectionForm({ funds, services }: { funds: Option[]; services: Servic
           <span>Reference</span>
           <span />
         </div>
-        {lines.map((l) => (
+        {lines.map((l, i) => (
           <div key={l.key} className="grid gap-2 rounded-md border p-2 sm:grid-cols-[1fr_1fr_8rem_1fr_2.5rem] sm:border-0 sm:p-0">
             <OptionSelect
               value={l.fundId}
               onChange={(x) => update(l.key, { fundId: x })}
               options={funds.map((f) => ({ value: f.id, label: f.name }))}
               placeholder="Fund"
+              ariaLabel={`Line ${i + 1} fund`}
             />
             <OptionSelect
               value={l.method}
               onChange={(x) => update(l.key, { method: x as PaymentMethodKey })}
               options={METHOD_OPTIONS}
               placeholder="Method"
+              ariaLabel={`Line ${i + 1} method`}
             />
-            <Input inputMode="decimal" value={l.amount} onChange={(e) => update(l.key, { amount: e.target.value })} placeholder="0.00" aria-label="Amount" />
-            <Input value={l.reference} onChange={(e) => update(l.key, { reference: e.target.value })} placeholder="Optional" aria-label="Reference" />
+            <Input inputMode="decimal" value={l.amount} onChange={(e) => update(l.key, { amount: e.target.value })} placeholder="0.00" aria-label={`Line ${i + 1} amount`} />
+            <Input value={l.reference} onChange={(e) => update(l.key, { reference: e.target.value })} placeholder="Optional" aria-label={`Line ${i + 1} reference`} />
             <Button
               type="button"
               variant="ghost"
               size="icon"
-              aria-label="Remove line"
+              aria-label={`Remove line ${i + 1}`}
               onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}
               disabled={lines.length === 1}
             >
@@ -269,7 +292,7 @@ function CollectionForm({ funds, services }: { funds: Option[]; services: Servic
 
       <div className="max-w-2xl">
         <Field label="Note">
-          <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="e.g. Counted by Bro. A and Sis. B" />
+          <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Counted by Bro. A and Sis. B" />
         </Field>
       </div>
       <ErrorBox error={error} />

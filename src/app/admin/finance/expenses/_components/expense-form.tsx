@@ -10,7 +10,7 @@ import { Input } from "@/app/components/ui/input";
 import { Textarea } from "@/app/components/ui/textarea";
 import { CloudinaryImageField } from "@/app/admin/_components/cloudinary-image-field";
 import { METHOD_OPTIONS, todayInput } from "../../_components/labels";
-import { ErrorBox, Field, OptionSelect } from "../../_components/form-bits";
+import { ErrorBox, Field, OptionSelect, errorText } from "@/app/admin/_components/form-bits";
 
 type Opt = { value: string; label: string };
 
@@ -52,7 +52,7 @@ export function ExpenseForm({
         router.push(`/admin/finance/expenses/${res.data.id}`);
         router.refresh();
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to save");
+        setError(errorText(err, "That didn't save. Check the entries and try again."));
       }
     });
   }
@@ -60,16 +60,16 @@ export function ExpenseForm({
   return (
     <form onSubmit={submit} className="max-w-2xl space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Category *">
+        <Field label="Category" required>
           <OptionSelect value={v.categoryId} onChange={(x) => set("categoryId", x)} options={categories} placeholder="Choose a category" />
         </Field>
-        <Field label="Amount (GH₵) *">
+        <Field label="Amount (GH₵)" required>
           <Input inputMode="decimal" value={v.amount} onChange={(e) => set("amount", e.target.value)} placeholder="0.00" required />
         </Field>
-        <Field label="Paid to *">
+        <Field label="Paid to" required>
           <Input value={v.payee} onChange={(e) => set("payee", e.target.value)} placeholder="ECG, landlord, vendor…" required />
         </Field>
-        <Field label="Date *">
+        <Field label="Date" required>
           <Input type="date" value={v.incurredAt} onChange={(e) => set("incurredAt", e.target.value)} required />
         </Field>
         <Field label="Paid from fund">
@@ -85,16 +85,18 @@ export function ExpenseForm({
           <Input value={v.reference} onChange={(e) => set("reference", e.target.value)} placeholder="Invoice / txn no." />
         </Field>
       </div>
-      <Field label="Description *">
+      <Field label="Description" required>
         <Textarea value={v.description} onChange={(e) => set("description", e.target.value)} rows={3} required />
       </Field>
-      <Field label="Receipt">
+      {/* Not a Field: a label around the uploader's buttons would click one of them. */}
+      <div className="space-y-1.5">
+        <p className="text-xs font-medium">Receipt</p>
         <CloudinaryImageField
           value={{ url: v.receiptUrl || undefined }}
           onChange={(img) => set("receiptUrl", img.url ?? "")}
           folder="finance/receipts"
         />
-      </Field>
+      </div>
       {canApprove && (
         <Field label="Status">
           <OptionSelect

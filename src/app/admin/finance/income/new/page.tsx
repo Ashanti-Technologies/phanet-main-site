@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getCommitmentForPayment, listFunds } from "@/actions/finance";
 import { listServices } from "@/actions/attendance";
 import { requirePermission } from "@/lib/auth-guard";
@@ -19,13 +20,18 @@ export default async function NewIncomePage({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-semibold tracking-tight">Record income</h1>
-        <p className="text-sm text-muted-foreground">
-          {commitment
-            ? `Payment towards ${commitment.fullName}'s pledge for ${commitment.projectTitle}.`
-            : "Enter a single gift, or count a whole service collection at once."}
-        </p>
+      <div className="space-y-2">
+        <Link href="/admin/finance/income" className="text-sm text-muted-foreground hover:text-foreground">
+          ← Income
+        </Link>
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight">Record income</h1>
+          <p className="text-sm text-muted-foreground">
+            {commitment
+              ? `Payment towards ${commitment.fullName}'s pledge for ${commitment.projectTitle}.`
+              : "One gift from one person, or a whole service collection split by fund and method."}
+          </p>
+        </div>
       </div>
       <Card>
         <CardContent>

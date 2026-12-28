@@ -14,18 +14,21 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/app/components/ui/dialog";
-import { Label } from "@/app/components/ui/label";
+import { ErrorBox, Field, errorText } from "@/app/admin/_components/form-bits";
 import { Textarea } from "@/app/components/ui/textarea";
 
-/** Entries are never deleted — voiding keeps them for the audit trail. */
+/** Entries are never deleted: voiding keeps them for the audit trail. */
 export function VoidButton({
   id,
   kind,
   size = "sm",
+  label,
 }: {
   id: string;
   kind: "income" | "expense";
   size?: "sm" | "icon";
+  /** Says which entry, for the icon-only button in a table row. */
+  label?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -42,7 +45,7 @@ export function VoidButton({
         setReason("");
         router.refresh();
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to void");
+        setError(errorText(err, "That didn't save. Try again."));
       }
     });
   }
@@ -54,7 +57,7 @@ export function VoidButton({
           variant="ghost"
           size={size}
           className="text-destructive hover:text-destructive"
-          aria-label="Void entry"
+          aria-label={label ?? `Void this ${kind}`}
         >
           <Ban className="h-4 w-4" />
           {size !== "icon" && <span className="ml-1.5">Void</span>}
@@ -67,16 +70,15 @@ export function VoidButton({
             It stays on record but no longer counts in any total. This can&apos;t be undone.
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-1.5">
-          <Label className="text-xs">Reason *</Label>
+        <Field label="Reason" required>
           <Textarea
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             rows={3}
-            placeholder="e.g. Entered twice, wrong amount"
+            placeholder="Entered twice, wrong amount"
           />
-          {error && <p className="text-xs text-destructive">{error}</p>}
-        </div>
+        </Field>
+        <ErrorBox error={error} />
         <DialogFooter>
           <Button variant="outline" onClick={() => setOpen(false)} disabled={pending}>
             Cancel

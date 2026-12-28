@@ -1,432 +1,427 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Send, Eye, Users } from "lucide-react";
+import { Loader2, Send } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
-import { Label } from "@/app/components/ui/label";
 import { Textarea } from "@/app/components/ui/textarea";
 import { Switch } from "@/app/components/ui/switch";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/app/components/ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/app/components/ui/select";
-import { resolveSegment, sendBatch } from "@/actions/messages";
+import { Card, CardContent } from "@/app/components/ui/card";
+import { Tabs, TabsList, TabsTrigger } from "@/app/components/ui/tabs";
+import { previewEmail, resolveSegment, sendBatch } from "@/actions/messages";
+import { MEMBER_VARIABLES, memberVars, smsSegments } from "@/lib/messaging/compose";
+import { renderTemplate } from "@/lib/messaging/utils";
+import type { SegmentInput } from "@/lib/schemas/message.schema";
+import { ConfirmAction } from "@/app/admin/_components/confirm-action";
+import { EmptyBox, Field, OptionSelect } from "@/app/admin/_components/form-bits";
+import { AGE_LABEL, STATUS_LABEL } from "@/app/admin/members/_components/members-table";
+import { CHANNEL_LABEL, MessagePreview, VariableChips, insertAtCaret } from "../../_components/message-preview";
 
 type Channel = "EMAIL" | "SMS";
-type Status =
-  | ""
-  | "VISITOR"
-  | "PENDING_APPROVAL"
-  | "REGULAR"
-  | "MEMBER"
-  | "INACTIVE";
-type AgeBucket = "" | "under18" | "18-29" | "30-49" | "50-69" | "70plus";
+type Status = NonNullable<SegmentInput["status"]>;
+type AgeBucket = NonNullable<SegmentInput["ageBucket"]>;
 
-type Template = {
-  id: string;
-  name: string;
-  channel: Channel;
-  subject: string | null;
-  body: string;
-};
+type Template = { id: string; name: string; channel: Channel; subject: string | null; body: string };
+type Audience = { key: string; count: number; sample: { id: string; fullName: string; preferredName: string | null; unitName: string }[] };
 
-type Option = { id: string; name?: string; label?: string };
-
-const NONE = "__none__";
+// Statuses someone can be messaged on purpose. Transferred and deceased never are.
+const STATUSES: Status[] = ["VISITOR", "PENDING_APPROVAL", "REGULAR", "MEMBER", "INACTIVE"];
+const AGES: AgeBucket[] = ["under18", "18-29", "30-49", "50-69", "70plus"];
+/** The audience with no filter chosen (see segmentWhere). */
+const EVERYONE = "Everyone except inactive, transferred and deceased members";
+/** Fills the preview until a real recipient is known. */
+const EXAMPLE = { fullName: "Ama Mensah", preferredName: null, unitName: "Accra" };
 
 export function ComposeForm({
   templates,
   units,
   tags,
+  canSeeSent,
 }: {
   templates: Template[];
-  units: Option[];
-  tags: Option[];
+  units: { id: string; name: string }[];
+  tags: { id: string; label: string }[];
+  /** May open the Sent page, where a send's results are shown. */
+  canSeeSent: boolean;
 }) {
   const router = useRouter();
   const [channel, setChannel] = useState<Channel>("EMAIL");
   const [name, setName] = useState("");
-  const [templateId, setTemplateId] = useState<string>(NONE);
+  const [templateId, setTemplateId] = useState("");
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
 
-  const [unitId, setUnitId] = useState<string>(NONE);
-  const [tagId, setTagId] = useState<string>(NONE);
-  const [status, setStatus] = useState<Status>("");
-  const [ageBucket, setAgeBucket] = useState<AgeBucket>("");
+  const [unitId, setUnitId] = useState("");
+  const [tagId, setTagId] = useState("");
+  const [status, setStatus] = useState<Status | "">("");
+  const [ageBucket, setAgeBucket] = useState<AgeBucket | "">("");
   const [respectPreferences, setRespectPreferences] = useState(true);
 
-  const [preview, setPreview] = useState<{
-    count: number;
-    sample: {
-      id: string;
-      fullName: string;
-      preferredName: string | null;
-      email: string | null;
-      phone: string | null;
-    }[];
-  } | null>(null);
-  const [pending, startTransition] = useTransition();
-  const [error, setError] = useState<string | null>(null);
+  const [audience, setAudience] = useState<Audience | null>(null);
+  const [audienceError, setAudienceError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [email, setEmail] = useState<{ key: string; subject: string; html: string } | null>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
 
-  const filteredTemplates = templates.filter((t) => t.channel === channel);
+  const segment = useMemo<SegmentInput>(
+    () => ({
+      q: null,
+      unitId: unitId || null,
+      tagId: tagId || null,
+      status: status || null,
+      ageBucket: ageBucket || null,
+      respectPreferences,
+    }),
+    [unitId, tagId, status, ageBucket, respectPreferences],
+  );
+
+  // The count follows the filters; a stale answer is dropped.
+  const audienceKey = JSON.stringify([segment, channel]);
+  const counting = audience?.key !== audienceKey && !audienceError;
+  useEffect(() => {
+    let stale = false;
+    const t = setTimeout(async () => {
+      try {
+        const res = await resolveSegment(segment, channel);
+        if (stale) return;
+        setAudienceError(null);
+        setAudience({ key: audienceKey, ...res });
+      } catch {
+        if (!stale) setAudienceError("Couldn't count the recipients.");
+      }
+    }, 350);
+    return () => {
+      stale = true;
+      clearTimeout(t);
+    };
+    // audienceKey stands for segment + channel; `attempt` re-runs it after a failure.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [audienceKey, attempt]);
+
+  const current = audience?.key === audienceKey ? audience : null;
+  const count = current?.count ?? null;
+  const example = current?.sample[0] ?? EXAMPLE;
+  const vars = useMemo(
+    () => memberVars(example),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [example.fullName, example.preferredName, example.unitName],
+  );
+
+  // Emails are previewed exactly as sent, so the server renders them.
+  const emailKey = channel === "EMAIL" && body.trim() ? JSON.stringify([subject, body, vars]) : "";
+  useEffect(() => {
+    if (!emailKey) return;
+    let stale = false;
+    const t = setTimeout(async () => {
+      try {
+        const res = await previewEmail({ subject, body, vars });
+        if (stale) return;
+        setPreviewFailed(false);
+        setEmail({ key: emailKey, ...res });
+      } catch {
+        // Keep the last preview, and say so if there is none to keep.
+        if (!stale) setPreviewFailed(true);
+      }
+    }, 500);
+    return () => {
+      stale = true;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emailKey]);
+
+  const channelTemplates = templates.filter((t) => t.channel === channel);
+  const sms = smsSegments(body);
+  const people = (n: number) => `${n.toLocaleString("en-GB")} ${n === 1 ? "member" : "members"}`;
 
   function applyTemplate(id: string) {
     setTemplateId(id);
-    if (id === NONE) return;
     const tpl = templates.find((t) => t.id === id);
     if (!tpl) return;
     setSubject(tpl.subject ?? "");
     setBody(tpl.body);
-    if (!name) setName(tpl.name);
   }
 
-  function segmentPayload() {
-    return {
-      q: null,
-      unitId: unitId === NONE ? null : unitId,
-      tagId: tagId === NONE ? null : tagId,
-      status: status || null,
-      ageBucket: ageBucket || null,
-      respectPreferences,
-    };
-  }
+  const filters = [
+    unitId && `Unit: ${units.find((u) => u.id === unitId)?.name}`,
+    tagId && `Tag: ${tags.find((t) => t.id === tagId)?.label}`,
+    status && `Status: ${STATUS_LABEL[status]}`,
+    ageBucket && `Age: ${AGE_LABEL[ageBucket]}`,
+  ].filter(Boolean);
+  const audienceSummary = filters.length ? filters.join(", ") : EVERYONE;
 
-  function runPreview() {
-    setError(null);
-    startTransition(async () => {
-      try {
-        const res = await resolveSegment(
-          segmentPayload() as never,
-          channel,
-        );
-        setPreview(res);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to preview");
-      }
+  const missing = !body.trim()
+    ? "Write the message first."
+    : channel === "EMAIL" && !subject.trim()
+      ? "Add a subject."
+      : count === 0
+        ? "Nobody matches this audience."
+        : null;
+  const canSend = !missing && !counting && !!count && !sent;
+
+  async function send() {
+    const res = await sendBatch({
+      name: (name.trim() || (channel === "EMAIL" ? subject.trim() : body.trim().slice(0, 60))).slice(0, 160),
+      channel,
+      templateId: templateId || null,
+      subject: channel === "EMAIL" ? subject : null,
+      body,
+      segment,
     });
-  }
-
-  function send() {
-    setError(null);
-    if (!preview || preview.count === 0) {
-      setError("Resolve the segment first — no recipients to send to.");
-      return;
+    if (res.success) {
+      setSent(true); // the button stays off while the next page loads, so it can't go out twice
+      if (canSeeSent) router.push(`/admin/messages/batches/${res.id}`);
     }
-    if (!confirm(`Send to ${preview.count} member(s)?`)) return;
-    startTransition(async () => {
-      try {
-        const batch = await sendBatch({
-          name: name || `${channel} broadcast`,
-          channel,
-          templateId: templateId === NONE ? null : templateId,
-          subject: channel === "EMAIL" ? subject : null,
-          body,
-          segment: segmentPayload(),
-        } as never);
-        router.push(`/admin/messages/batches/${batch.id}`);
-        router.refresh();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to send");
-      }
-    });
-  }
-
-  const sampleVars =
-    preview && preview.sample.length > 0
-      ? {
-          firstName:
-            (preview.sample[0].preferredName ?? preview.sample[0].fullName).split(
-              " ",
-            )[0] ?? "",
-          fullName: preview.sample[0].fullName,
-          preferredName:
-            preview.sample[0].preferredName ?? preview.sample[0].fullName,
-          unitName: "",
-        }
-      : null;
-
-  const VARIABLES = ["firstName", "fullName", "unitName"];
-  const audienceCount = preview?.count ?? null;
-
-  function insertVariable(v: string) {
-    const el = bodyRef.current;
-    const token = `{{${v}}}`;
-    if (!el) return setBody((b) => b + token);
-    const { selectionStart: a, selectionEnd: b } = el;
-    setBody(body.slice(0, a) + token + body.slice(b));
-    requestAnimationFrame(() => {
-      el.focus();
-      el.setSelectionRange(a + token.length, a + token.length);
-    });
+    return res;
   }
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-      {/* Message */}
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_24rem]">
       <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Message</CardTitle>
-          <CardDescription>What people will receive.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label>Channel</Label>
-              <Select
+        <CardContent className="space-y-8">
+          <section className="space-y-4" aria-labelledby="compose-audience">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 id="compose-audience" className="text-base font-semibold tracking-tight">
+                Audience
+              </h2>
+              <Tabs
                 value={channel}
                 onValueChange={(v) => {
                   setChannel(v as Channel);
-                  setTemplateId(NONE);
-                  setPreview(null);
+                  setTemplateId("");
                 }}
               >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="EMAIL">Email</SelectItem>
-                  <SelectItem value="SMS">SMS</SelectItem>
-                </SelectContent>
-              </Select>
+                <TabsList aria-label="Channel">
+                  <TabsTrigger value="EMAIL" className="px-4">
+                    Email
+                  </TabsTrigger>
+                  <TabsTrigger value="SMS" className="px-4">
+                    SMS
+                  </TabsTrigger>
+                </TabsList>
+              </Tabs>
             </div>
-            <div className="space-y-2">
-              <Label>Start from a template</Label>
-              <Select value={templateId} onValueChange={applyTemplate}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Write from scratch" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>Write from scratch</SelectItem>
-                  {filteredTemplates.map((t) => (
-                    <SelectItem key={t.id} value={t.id}>
-                      {t.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Unit">
+                <OptionSelect
+                  value={unitId}
+                  onChange={setUnitId}
+                  options={units.map((u) => ({ value: u.id, label: u.name }))}
+                  placeholder="All units"
+                  none="All units"
+                />
+              </Field>
+              <Field label="Tag">
+                <OptionSelect
+                  value={tagId}
+                  onChange={setTagId}
+                  options={tags.map((t) => ({ value: t.id, label: t.label }))}
+                  placeholder="All tags"
+                  none="All tags"
+                />
+              </Field>
+              <Field label="Status">
+                <OptionSelect
+                  value={status}
+                  onChange={(v) => setStatus(v as Status | "")}
+                  options={STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] }))}
+                  placeholder="Any, except inactive"
+                  none="Any, except inactive"
+                />
+              </Field>
+              <Field label="Age">
+                <OptionSelect
+                  value={ageBucket}
+                  onChange={(v) => setAgeBucket(v as AgeBucket | "")}
+                  options={AGES.map((a) => ({ value: a, label: AGE_LABEL[a] }))}
+                  placeholder="All ages"
+                  none="All ages"
+                />
+              </Field>
             </div>
-          </div>
 
-          {channel === "EMAIL" && (
-            <div className="space-y-2">
-              <Label htmlFor="subject">Subject *</Label>
-              <Input
-                id="subject"
-                value={subject}
-                onChange={(e) => setSubject(e.target.value)}
-                required
-              />
-            </div>
-          )}
+            <label className="flex items-center gap-3 text-sm">
+              <Switch checked={respectPreferences} onCheckedChange={setRespectPreferences} />
+              Leave out people who opted out of {channel === "EMAIL" ? "emails" : "texts"}
+            </label>
 
-          <div className="space-y-2">
-            <Label htmlFor="body">Message *</Label>
-            <Textarea
-              id="body"
-              ref={bodyRef}
-              value={body}
-              onChange={(e) => setBody(e.target.value)}
-              className={channel === "EMAIL" ? "min-h-72" : "min-h-36"}
-              required
-            />
-            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-              <span>Insert:</span>
-              {VARIABLES.map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  onClick={() => insertVariable(v)}
-                  className="rounded-md border bg-muted/40 px-2 py-0.5 font-mono hover:bg-muted"
-                >
-                  {`{{${v}}}`}
-                </button>
-              ))}
-              {channel === "SMS" && <span className="ml-auto tabular-nums">{body.length} characters</span>}
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="name">Internal name</Label>
-            <Input
-              id="name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Easter Sunday reminder"
-            />
-            <p className="text-xs text-muted-foreground">Only admins see this, in the batch history.</p>
-          </div>
-
-          {sampleVars && (
-            <div className="space-y-2 rounded-md border bg-muted/30 p-4">
-              <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                <Eye className="h-3.5 w-3.5" /> Preview for {sampleVars.fullName}
-              </p>
-              {channel === "EMAIL" && (
-                <p className="text-sm font-semibold">{renderClient(subject, sampleVars)}</p>
+            <div className="rounded-md border bg-muted/30 px-4 py-3" aria-live="polite">
+              {audienceError ? (
+                <p role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">
+                  {audienceError}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setAudienceError(null);
+                      setAttempt((a) => a + 1);
+                    }}
+                  >
+                    Try again
+                  </Button>
+                </p>
+              ) : (
+                <>
+                  <p className="flex items-baseline gap-2">
+                    <span className="font-mono text-2xl font-semibold tabular-nums tracking-tight">
+                      {count === null ? "…" : count.toLocaleString("en-GB")}
+                    </span>
+                    <span className="text-sm text-muted-foreground">
+                      {count === 1 ? "member has" : "members have"} {channel === "EMAIL" ? "an email address" : "a phone number"} and
+                      match
+                    </span>
+                    {counting && <Loader2 className="h-3.5 w-3.5 animate-spin self-center text-muted-foreground" aria-label="Counting" />}
+                  </p>
+                  {current && current.count > 0 && (
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {current.sample.map((m) => m.preferredName || m.fullName).join(", ")}
+                      {current.count > current.sample.length && ` and ${(current.count - current.sample.length).toLocaleString("en-GB")} more`}
+                    </p>
+                  )}
+                </>
               )}
-              <div
-                className="prose prose-sm max-w-none text-sm dark:prose-invert"
-                dangerouslySetInnerHTML={{
-                  __html:
-                    channel === "EMAIL"
-                      ? renderClient(body, sampleVars)
-                      : escapeHtml(renderClient(body, sampleVars)),
-                }}
-              />
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                Inactive members are left out unless you pick that status. Transferred and deceased members can&apos;t be picked here.
+              </p>
             </div>
-          )}
+          </section>
+
+          <section className="space-y-4 border-t pt-6" aria-labelledby="compose-message">
+            <h2 id="compose-message" className="text-base font-semibold tracking-tight">
+              Message
+            </h2>
+
+            {channelTemplates.length > 0 && (
+              <Field label="Start from a template" className="max-w-sm">
+                <OptionSelect
+                  value={templateId}
+                  onChange={applyTemplate}
+                  options={channelTemplates.map((t) => ({ value: t.id, label: t.name }))}
+                  placeholder="Write from scratch"
+                  none="Write from scratch"
+                />
+              </Field>
+            )}
+
+            {channel === "EMAIL" && (
+              <Field label="Subject" required>
+                <Input value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={200} />
+              </Field>
+            )}
+
+            <div className="space-y-2">
+              <Field label="Message" required>
+                <Textarea
+                  ref={bodyRef}
+                  value={body}
+                  onChange={(e) => setBody(e.target.value)}
+                  className={channel === "EMAIL" ? "min-h-72" : "min-h-36"}
+                  maxLength={10_000}
+                />
+              </Field>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <VariableChips
+                  variables={MEMBER_VARIABLES}
+                  onInsert={(token) => insertAtCaret(bodyRef.current, body, token, setBody)}
+                />
+                {channel === "SMS" && (
+                  <span className="font-mono text-xs tabular-nums text-muted-foreground">
+                    {sms.length} characters, {sms.segments} {sms.segments === 1 ? "text" : "texts"} each
+                  </span>
+                )}
+              </div>
+              {channel === "EMAIL" && (
+                <p className="text-xs text-muted-foreground">
+                  Sent with the PHANET header and footer. Blank lines start a new paragraph.
+                </p>
+              )}
+            </div>
+
+            <Field label="Name in Sent" hint="Only admins see this. Left blank, the subject or opening words are used." className="max-w-sm">
+              <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={160} placeholder="Easter Sunday reminder" />
+            </Field>
+          </section>
         </CardContent>
       </Card>
 
-      {/* Audience + send */}
       <Card className="lg:sticky lg:top-20">
-        <CardHeader>
-          <CardTitle className="text-base">Audience</CardTitle>
-          <CardDescription>Leave a filter on “All” to include everyone.</CardDescription>
-        </CardHeader>
         <CardContent className="space-y-4">
-          <div className="space-y-2">
-            <Label>Unit</Label>
-            <Select value={unitId} onValueChange={(v) => { setUnitId(v); setPreview(null); }}>
-              <SelectTrigger>
-                <SelectValue placeholder="All units" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NONE}>All units</SelectItem>
-                {units.map((u) => (
-                  <SelectItem key={u.id} value={u.id}>
-                    {u.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div>
+            <h2 className="text-base font-semibold tracking-tight">Preview</h2>
+            <p className="text-xs text-muted-foreground">
+              As {example.preferredName || example.fullName} {current?.sample.length ? "will get it" : "(an example) would get it"}.
+            </p>
           </div>
-          <div className="space-y-2">
-            <Label>Tag</Label>
-            <Select value={tagId} onValueChange={(v) => { setTagId(v); setPreview(null); }}>
-              <SelectTrigger>
-                <SelectValue placeholder="All tags" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={NONE}>All tags</SelectItem>
-                {tags.map((t) => (
-                  <SelectItem key={t.id} value={t.id}>
-                    {t.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label>Status</Label>
-              <Select
-                value={status || NONE}
-                onValueChange={(v) => { setStatus(v === NONE ? "" : (v as Status)); setPreview(null); }}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="All" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>All</SelectItem>
-                  <SelectItem value="VISITOR">Visitor</SelectItem>
-                  <SelectItem value="REGULAR">Regular</SelectItem>
-                  <SelectItem value="MEMBER">Member</SelectItem>
-                  <SelectItem value="INACTIVE">Inactive</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Age</Label>
-              <Select
-                value={ageBucket || NONE}
-                onValueChange={(v) => { setAgeBucket(v === NONE ? "" : (v as AgeBucket)); setPreview(null); }}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="All" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE}>All</SelectItem>
-                  <SelectItem value="under18">Under 18</SelectItem>
-                  <SelectItem value="18-29">18–29</SelectItem>
-                  <SelectItem value="30-49">30–49</SelectItem>
-                  <SelectItem value="50-69">50–69</SelectItem>
-                  <SelectItem value="70plus">70+</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <label className="flex items-center justify-between gap-3 text-sm">
-            Skip people who opted out of {channel === "EMAIL" ? "emails" : "SMS"}
-            <Switch
-              checked={respectPreferences}
-              onCheckedChange={(v) => { setRespectPreferences(v); setPreview(null); }}
-            />
-          </label>
 
-          <div className="space-y-3 border-t pt-4">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-2xl font-semibold tabular-nums">
-                  {audienceCount === null ? "—" : audienceCount.toLocaleString()}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {audienceCount === null ? "Check who this reaches" : `recipient${audienceCount === 1 ? "" : "s"}`}
-                </p>
-              </div>
-              <Button type="button" variant="outline" size="sm" onClick={runPreview} disabled={pending}>
-                {pending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Users className="mr-1.5 h-4 w-4" />}
-                {preview ? "Recheck" : "Check recipients"}
-              </Button>
+          {channel === "EMAIL" ? (
+            body.trim() && email ? (
+              <MessagePreview channel="EMAIL" subject={email.subject} html={email.html} />
+            ) : (
+              <EmptyBox>
+                {!body.trim()
+                  ? "Write the email to see it here."
+                  : previewFailed
+                    ? "The preview didn't load. The email can still be sent."
+                    : "Building the preview…"}
+              </EmptyBox>
+            )
+          ) : (
+            <MessagePreview channel="SMS" text={renderTemplate(body, vars)} />
+          )}
+
+          <dl className="space-y-1.5 border-t pt-4 text-sm">
+            <div className="flex justify-between gap-4">
+              <dt className="text-muted-foreground">To</dt>
+              <dd className="text-right">{count === null ? "Counting…" : people(count)}</dd>
             </div>
-            {preview && preview.sample.length > 0 && (
-              <ul className="max-h-40 space-y-1 overflow-y-auto rounded-md border p-2 text-xs">
-                {preview.sample.map((s) => (
-                  <li key={s.id} className="flex justify-between gap-2">
-                    <span className="truncate">{s.preferredName ?? s.fullName}</span>
-                    <span className="truncate text-muted-foreground">{channel === "EMAIL" ? s.email : s.phone}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {error && (
-              <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
-                {error}
+            <div className="flex justify-between gap-4">
+              <dt className="text-muted-foreground">Audience</dt>
+              <dd className="text-right">{audienceSummary}</dd>
+            </div>
+            {channel === "SMS" && !!count && sms.segments > 0 && (
+              <div className="flex justify-between gap-4">
+                <dt className="text-muted-foreground">Texts billed</dt>
+                <dd className="font-mono tabular-nums">about {(sms.segments * count).toLocaleString("en-GB")}</dd>
               </div>
             )}
-            <Button className="w-full" onClick={send} disabled={pending || !preview || preview.count === 0}>
-              {pending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Send className="mr-1.5 h-4 w-4" />}
-              {preview?.count ? `Send to ${preview.count.toLocaleString()}` : "Send"}
-            </Button>
-          </div>
+          </dl>
+
+          <ConfirmAction
+            trigger={
+              <Button className="w-full" disabled={!canSend} aria-describedby="send-status">
+                <Send className="mr-1.5 h-4 w-4" />
+                {count ? `Send to ${people(count)}` : "Send"}
+              </Button>
+            }
+            title={`Send this ${CHANNEL_LABEL[channel].toLowerCase()} to ${people(count ?? 0)}?`}
+            description={
+              <>
+                <p>
+                  {audienceSummary}
+                  {!respectPreferences && ", including people who opted out"}.
+                </p>
+                {channel === "SMS" && (
+                  <p>
+                    About {(sms.segments * (count ?? 0)).toLocaleString("en-GB")} texts will be billed ({sms.segments} per person; names can
+                    change the length).
+                  </p>
+                )}
+                <p>It goes out straight away and can&apos;t be recalled.</p>
+              </>
+            }
+            confirmLabel="Send now"
+            onConfirm={send}
+          />
+          <p id="send-status" role="status" className="text-center text-xs text-muted-foreground">
+            {sent ? (canSeeSent ? "Sent. Opening the results…" : "Sent.") : missing}
+          </p>
         </CardContent>
       </Card>
     </div>
   );
-}
-
-function renderClient(
-  template: string,
-  data: Record<string, string | number | null | undefined>,
-): string {
-  return template.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, key: string) => {
-    const v = data[key];
-    return v === null || v === undefined ? "" : String(v);
-  });
-}
-
-function escapeHtml(s: string): string {
-  return s
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll("\n", "<br/>");
 }

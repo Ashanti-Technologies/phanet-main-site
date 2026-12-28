@@ -3,7 +3,7 @@ import { prisma } from "@/lib/database";
 import { requirePermission } from "@/lib/auth-guard";
 import { statementYear } from "@/lib/statements";
 import { formatMoney } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import { FilterTabs } from "@/app/admin/_components/filter-tabs";
 import { Card, CardContent } from "@/app/components/ui/card";
 import { Stat } from "@/app/admin/_components/stat";
 import { GiversTable } from "./_components/givers-table";
@@ -52,36 +52,35 @@ export default async function StatementsPage({ searchParams }: { searchParams: P
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
+        <div className="min-w-0 flex-1 basis-80">
           <h1 className="text-3xl font-semibold tracking-tight">Giving statements</h1>
           <p className="text-sm text-muted-foreground">
-            Annual statements for members and households. Members can also download their own from the member portal.
+            A PDF of everything a member or household gave in a year. Gifts with no member linked appear on no statement. Members can also download their own from the member portal.
           </p>
         </div>
-        <nav className="flex gap-1 rounded-lg border p-1" aria-label="Year">
-          {Array.from({ length: 5 }, (_, i) => thisYear - i).map((y) => (
-            <Link
-              key={y}
-              href={`/admin/finance/statements?year=${y}`}
-              aria-current={y === year ? "page" : undefined}
-              className={cn(
-                "rounded-md px-3 py-1 text-sm tabular-nums",
-                y === year ? "bg-primary text-primary-foreground" : "hover:bg-muted",
-              )}
-            >
-              {y}
-            </Link>
-          ))}
-        </nav>
+        <FilterTabs
+          label="Year"
+          value={String(year)}
+          tabs={Array.from({ length: 5 }, (_, i) => thisYear - i).map((y) => ({
+            value: String(y),
+            label: String(y),
+            href: `/admin/finance/statements?year=${y}`,
+          }))}
+        />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label={`Givers in ${year}`} value={rows.length.toLocaleString()} />
-        <Stat label="Given by members" value={formatMoney(rows.reduce((s, r) => s + r.total, 0))} />
-        <Stat
-          label={`Not linked to a member (${unattributed._count})`}
-          value={formatMoney(unattributed._sum.amount?.toNumber() ?? 0)}
-        />
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Stat label={`Givers in ${year}`} value={rows.length.toLocaleString("en-GB")} />
+        <Stat label="Given by members" value={formatMoney(rows.reduce((s, r) => s + Math.round(r.total * 100), 0) / 100)} />
+        <Link
+          href={`/admin/finance/income?from=${year}-01-01&to=${year}-12-31&linked=no&status=active`}
+          className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring [&>*]:h-full [&>*]:transition-colors hover:[&>*]:bg-muted/40"
+        >
+          <Stat
+            label={`No member linked (${unattributed._count.toLocaleString("en-GB")} ${unattributed._count === 1 ? "gift" : "gifts"})`}
+            value={formatMoney(unattributed._sum.amount?.toNumber() ?? 0)}
+          />
+        </Link>
       </div>
 
       <Card>

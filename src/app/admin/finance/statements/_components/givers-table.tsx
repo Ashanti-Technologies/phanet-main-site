@@ -6,6 +6,12 @@ import { DataTable } from "@/app/components/data-table/data-table";
 import { DataTableColumnHeader } from "@/app/components/data-table/data-table-column-header";
 import { columnHelper } from "@/app/components/data-table/features";
 import { Button } from "@/app/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/app/components/ui/dropdown-menu";
 import { formatMoney } from "@/lib/format";
 
 export type GiverRow = {
@@ -34,32 +40,47 @@ const columns = col.columns([
     cell: ({ row }) => <span className="text-sm text-muted-foreground">{row.original.household?.name ?? "—"}</span>,
   }),
   col.accessor("gifts", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Gifts" />,
-    cell: ({ row }) => <span className="text-sm tabular-nums">{row.original.gifts}</span>,
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Gifts" className="justify-end" />,
+    cell: ({ row }) => <div className="text-right text-sm tabular-nums">{row.original.gifts.toLocaleString("en-GB")}</div>,
   }),
   col.accessor("total", {
-    header: ({ column }) => <DataTableColumnHeader column={column} title="Total" />,
-    cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{formatMoney(row.original.total)}</span>,
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Total" className="justify-end" />,
+    cell: ({ row }) => <div className="text-right font-mono text-sm tabular-nums">{formatMoney(row.original.total)}</div>,
   }),
   col.display({
     id: "download",
+    header: () => <span className="sr-only">Download</span>,
     cell: ({ row }) => {
-      const { id, household, year } = row.original;
+      const { id, household, year, fullName } = row.original;
       const base = `/admin/finance/statements/download?year=${year}`;
-      return (
-        <div className="flex justify-end gap-2">
-          <Button asChild size="sm" variant="outline">
-            <a href={`${base}&memberId=${id}`}>
-              <Download className="mr-1.5 h-3.5 w-3.5" /> Member
-            </a>
-          </Button>
-          {household && (
-            <Button asChild size="sm" variant="ghost">
-              <a href={`${base}&householdId=${household.id}`}>
-                <Download className="mr-1.5 h-3.5 w-3.5" /> Household
+      if (!household) {
+        return (
+          <div className="flex justify-end">
+            <Button asChild size="sm" variant="outline">
+              <a href={`${base}&memberId=${id}`} aria-label={`Download ${fullName}'s statement`}>
+                <Download className="mr-1.5 h-4 w-4" /> Statement
               </a>
             </Button>
-          )}
+          </div>
+        );
+      }
+      return (
+        <div className="flex justify-end">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="outline" aria-label={`Download a statement for ${fullName}`}>
+                <Download className="mr-1.5 h-4 w-4" /> Statement
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem asChild>
+                <a href={`${base}&memberId=${id}`}>{fullName} only</a>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <a href={`${base}&householdId=${household.id}`}>Whole household: {household.name}</a>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       );
     },
@@ -72,7 +93,7 @@ export function GiversTable({ rows, year }: { rows: GiverRow[]; year: number }) 
       columns={columns}
       data={rows.map((r) => ({ ...r, year }))}
       searchPlaceholder="Search members…"
-      emptyMessage={`No gifts linked to members in ${year}.`}
+      emptyMessage={`No gifts are linked to a member in ${year}, so there are no statements to make.`}
     />
   );
 }

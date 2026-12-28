@@ -27,7 +27,7 @@ function initials(name: string) {
   );
 }
 
-const STATUS_LABEL: Record<string, string> = {
+export const STATUS_LABEL: Record<string, string> = {
   VISITOR: "Visitor",
   PENDING_APPROVAL: "Pending",
   REGULAR: "Regular",
@@ -37,7 +37,7 @@ const STATUS_LABEL: Record<string, string> = {
   DECEASED: "Deceased",
 };
 
-const AGE_LABEL: Record<string, string> = {
+export const AGE_LABEL: Record<string, string> = {
   under18: "Under 18",
   "18-29": "18–29",
   "30-49": "30–49",

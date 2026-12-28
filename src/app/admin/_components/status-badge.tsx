@@ -21,6 +21,9 @@ const STATUS_TONE: Record<string, Tone> = {
   PENDING_APPROVAL: "warning",
   REGULAR: "success",
   MEMBER: "success",
+  // Follow-up tasks
+  OPEN: "info",
+  DONE: "success",
   // Prayer requests
   NEW: "info",
   IN_PRAYER: "warning",

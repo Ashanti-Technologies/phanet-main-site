@@ -27,7 +27,11 @@ const LABELS: Record<string, string> = {
   audit: "Audit log",
   whatsapp: "WhatsApp links",
   new: "New",
-  commitments: "Commitments",
+  commitments: "Pledges",
+  batches: "Sent",
+  monthly: "Monthly gifts",
+  statements: "Giving statements",
+  funds: "Funds & categories",
   login: "Sign in",
 };
 

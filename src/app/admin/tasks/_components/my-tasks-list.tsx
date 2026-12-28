@@ -1,107 +1,126 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import { Check, Loader2, MoreHorizontal } from "lucide-react";
 import { updateFollowUpTaskStatus } from "@/actions/pastoral";
-import { Badge } from "@/app/components/ui/badge";
 import { Button } from "@/app/components/ui/button";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/app/components/ui/select";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/app/components/ui/dropdown-menu";
+import { EmptyBox, errorText } from "@/app/admin/_components/form-bits";
+import { StatusBadge, TONE_TEXT } from "@/app/admin/_components/status-badge";
+import { formatDate } from "@/lib/format";
+import { cn } from "@/lib/utils";
+
+type Status = "OPEN" | "DONE" | "CANCELLED";
 
 type Task = {
   id: string;
   title: string;
   notes: string | null;
   dueAt: string | null;
-  status: "OPEN" | "DONE" | "CANCELLED";
+  overdue: boolean;
+  status: Status;
   member: { id: string; fullName: string; preferredName: string | null };
-  createdBy: { name: string; email: string };
+  from: string;
+  firstVisit: boolean;
 };
 
-export function MyTasksList({ tasks }: { tasks: Task[] }) {
+export function MyTasksList({ tasks, empty, canSeeMembers }: { tasks: Task[]; empty: string; canSeeMembers: boolean }) {
   const router = useRouter();
-  const [pendingId, setPendingId] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ id: string; message: string } | null>(null);
 
-  function updateStatus(id: string, status: Task["status"]) {
-    setPendingId(id);
-    startTransition(async () => {
+  async function setStatus(id: string, status: Status) {
+    setBusy(id);
+    setFailed(null);
+    try {
       await updateFollowUpTaskStatus({ id, status });
-      setPendingId(null);
       router.refresh();
-    });
+    } catch (err) {
+      setFailed({ id, message: errorText(err, "Couldn't update the task.") });
+    } finally {
+      setBusy(null);
+    }
   }
 
-  if (tasks.length === 0) {
-    return (
-      <div className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">
-        No tasks assigned to you.
-      </div>
-    );
-  }
+  if (tasks.length === 0) return <EmptyBox>{empty}</EmptyBox>;
 
   return (
-    <div className="space-y-3">
-      {tasks.map((task) => (
-        <div key={task.id} className="rounded-md border p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
+    <ul className="divide-y rounded-lg border bg-card">
+      {tasks.map((task) => {
+        const name = task.member.preferredName || task.member.fullName;
+        const isBusy = busy === task.id;
+        return (
+          <li key={task.id} className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 p-4">
+            <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-medium">{task.title}</h2>
-                <Badge variant="outline">{task.status}</Badge>
+                <h2 className={cn("font-medium", task.status !== "OPEN" && "text-muted-foreground line-through")}>
+                  {task.title}
+                </h2>
+                {task.overdue && <StatusBadge status="OVERDUE" label="Overdue" tone="danger" />}
+                {task.firstVisit && <StatusBadge status="FIRST_VISIT" label="First visit" tone="info" />}
+                {task.status !== "OPEN" && <StatusBadge status={task.status} tone={task.status === "DONE" ? "success" : "neutral"} />}
               </div>
-              <p className="mt-1 text-sm text-muted-foreground">
-                <Link
-                  href={`/admin/members/${task.member.id}`}
-                  className="font-medium text-foreground hover:underline"
-                >
-                  {task.member.preferredName || task.member.fullName}
-                </Link>
-                {task.dueAt && (
-                  <> · due {new Date(task.dueAt).toLocaleDateString()}</>
+              <p className="text-sm text-muted-foreground">
+                {canSeeMembers ? (
+                  <Link href={`/admin/members/${task.member.id}`} className="font-medium text-foreground hover:underline">
+                    {name}
+                  </Link>
+                ) : (
+                  <span className="font-medium text-foreground">{name}</span>
                 )}
+                {task.dueAt && (
+                  <>
+                    {" · "}
+                    <span className={cn(task.overdue && TONE_TEXT.danger)}>due {formatDate(task.dueAt)}</span>
+                  </>
+                )}
+                {" · "}from {task.from}
               </p>
+              {task.notes && <p className="whitespace-pre-wrap pt-1 text-sm leading-6">{task.notes}</p>}
+              {failed?.id === task.id && (
+                <p role="alert" className="text-sm text-destructive">
+                  {failed.message}
+                </p>
+              )}
             </div>
-            <div className="flex items-center gap-2">
-              <Select
-                value={task.status}
-                onValueChange={(value) =>
-                  updateStatus(task.id, value as Task["status"])
-                }
-              >
-                <SelectTrigger className="w-[150px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="OPEN">Open</SelectItem>
-                  <SelectItem value="DONE">Done</SelectItem>
-                  <SelectItem value="CANCELLED">Cancelled</SelectItem>
-                </SelectContent>
-              </Select>
-              <Button asChild variant="outline" size="sm">
-                <Link href={`/admin/members/${task.member.id}`}>Open</Link>
-              </Button>
+
+            <div className="flex items-center gap-1">
+              {task.status === "OPEN" ? (
+                <>
+                  <Button size="sm" variant="outline" disabled={isBusy} onClick={() => setStatus(task.id, "DONE")}>
+                    {isBusy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Check className="mr-1.5 h-4 w-4" />}
+                    Mark done
+                  </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`More for ${task.title}`}>
+                        <MoreHorizontal className="h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={() => setStatus(task.id, "CANCELLED")}>
+                        Cancel task
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </>
+              ) : (
+                <Button size="sm" variant="ghost" disabled={isBusy} onClick={() => setStatus(task.id, "OPEN")}>
+                  {isBusy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+                  Reopen
+                </Button>
+              )}
             </div>
-          </div>
-          {task.notes && (
-            <p className="mt-3 whitespace-pre-wrap text-sm leading-6">
-              {task.notes}
-            </p>
-          )}
-          {isPending && pendingId === task.id && (
-            <p className="mt-2 inline-flex items-center text-xs text-muted-foreground">
-              <Loader2 className="mr-1.5 h-3 w-3 animate-spin" /> Saving
-            </p>
-          )}
-        </div>
-      ))}
-    </div>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

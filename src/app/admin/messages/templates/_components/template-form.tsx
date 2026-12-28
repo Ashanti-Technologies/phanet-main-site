@@ -1,25 +1,20 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Trash2 } from "lucide-react";
-import { ConfirmDelete } from "@/app/components/confirm-delete";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
-import { Label } from "@/app/components/ui/label";
 import { Textarea } from "@/app/components/ui/textarea";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/app/components/ui/select";
 import {
   createTemplate,
   updateTemplate,
   deleteTemplate,
 } from "@/actions/messages";
+import { MEMBER_VARIABLES } from "@/lib/messaging/compose";
+import { DeleteButton } from "@/app/admin/_components/delete-button";
+import { ErrorBox, Field, OptionSelect, errorText } from "@/app/admin/_components/form-bits";
+import { VariableChips, insertAtCaret } from "../../_components/message-preview";
 
 export type TemplateFormValues = {
   id?: string;
@@ -39,13 +34,14 @@ export function TemplateForm({
 }: {
   initial: TemplateFormValues;
   system?: SystemInfo;
-  /** Called after save/delete/cancel instead of navigating (used inside the sheet). */
-  onDone?: () => void;
+  /** Called after save, delete or cancel. */
+  onDone: () => void;
 }) {
   const router = useRouter();
   const [values, setValues] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
 
   function set<K extends keyof TemplateFormValues>(
     key: K,
@@ -66,16 +62,12 @@ export function TemplateForm({
     };
     startTransition(async () => {
       try {
-        if (values.id) {
-          await updateTemplate({ ...payload, id: values.id } as never);
-        } else {
-          await createTemplate(payload as never);
-        }
+        if (values.id) await updateTemplate({ ...payload, id: values.id });
+        else await createTemplate(payload);
         router.refresh();
-        if (onDone) onDone();
-        else router.push("/admin/messages/templates");
+        onDone();
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to save");
+        setError(errorText(err, "The template didn't save. Try again."));
       }
     });
   }
@@ -84,109 +76,78 @@ export function TemplateForm({
     if (!values.id) return;
     await deleteTemplate(values.id);
     router.refresh();
-    if (onDone) onDone();
-    else router.push("/admin/messages/templates");
+    onDone();
   }
 
   return (
-    <form onSubmit={submit} className="space-y-5 max-w-2xl">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="space-y-1.5">
-          <Label className="text-xs">Name *</Label>
-          <Input
-            value={values.name}
-            onChange={(e) => set("name", e.target.value)}
-            readOnly={!!system}
-            required
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label className="text-xs">Channel *</Label>
-          <Select
+    <form onSubmit={submit} className="space-y-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {!system && (
+          <Field label="Name" required>
+            <Input value={values.name} onChange={(e) => set("name", e.target.value)} required maxLength={120} />
+          </Field>
+        )}
+        <Field label="Channel" required>
+          <OptionSelect
             value={values.channel}
-            onValueChange={(v) => set("channel", v as "EMAIL" | "SMS")}
+            onChange={(v) => set("channel", v as "EMAIL" | "SMS")}
+            options={[
+              { value: "EMAIL", label: "Email" },
+              { value: "SMS", label: "SMS" },
+            ]}
+            placeholder="Channel"
             disabled={system?.required}
-          >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="EMAIL">Email</SelectItem>
-              <SelectItem value="SMS">SMS</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+          />
+        </Field>
       </div>
 
       {values.channel === "EMAIL" && (
-        <div className="space-y-1.5">
-          <Label className="text-xs">Subject *</Label>
-          <Input
-            value={values.subject}
-            onChange={(e) => set("subject", e.target.value)}
-            required
-          />
-        </div>
+        <Field label="Subject" required>
+          <Input value={values.subject} onChange={(e) => set("subject", e.target.value)} required maxLength={200} />
+        </Field>
       )}
 
-      <div className="space-y-1.5">
-        <Label className="text-xs">
-          Body * — supports{" "}
-          {(system?.variables ?? ["firstName", "fullName", "unitName"]).map((v) => `{{${v}}}`).join(", ")}
-        </Label>
-        <Textarea
-          value={values.body}
-          onChange={(e) => set("body", e.target.value)}
-          rows={values.channel === "EMAIL" ? 12 : 6}
-          placeholder={
-            values.channel === "EMAIL"
-              ? "<p>Hello {{firstName}},</p>"
-              : "Hi {{firstName}}, your reminder…"
-          }
-          required
+      <div className="space-y-2">
+        <Field label="Message" required>
+          <Textarea
+            ref={bodyRef}
+            value={values.body}
+            onChange={(e) => set("body", e.target.value)}
+            rows={values.channel === "EMAIL" ? 12 : 6}
+            required
+            maxLength={10_000}
+          />
+        </Field>
+        <VariableChips
+          variables={system?.variables ?? MEMBER_VARIABLES}
+          onInsert={(token) => insertAtCaret(bodyRef.current, values.body, token, (v) => set("body", v))}
         />
         {values.channel === "EMAIL" && (
           <p className="text-xs text-muted-foreground">
-            Email body is sent as HTML.
+            Sent with the PHANET header and footer. Blank lines start a new paragraph; HTML also works.
           </p>
         )}
       </div>
 
-      {error && (
-        <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
-          {error}
-        </div>
-      )}
+      <ErrorBox error={error} />
 
-      <div className="flex justify-between gap-2 border-t pt-4">
+      <div className="flex items-center justify-between gap-2 border-t pt-4">
         {/* Required automatic messages can't be deleted (the site would stop sending them). */}
         {values.id && !system?.required ? (
-          <ConfirmDelete
-            trigger={
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={pending}
-                className="text-destructive hover:text-destructive"
-              >
-                <Trash2 className="h-4 w-4 mr-1.5" />
-                Delete
-              </Button>
+          <DeleteButton
+            title={system ? "Stop sending this automatic message?" : `Delete "${values.name}"?`}
+            description={
+              system
+                ? "The site stops sending it until the wording is set up again."
+                : "It disappears from Compose. Messages already sent with it stay in Sent."
             }
-            title={system ? "Stop sending this automatic message?" : "Delete this template?"}
-            confirmLabel="Delete template"
-            onConfirm={handleDelete}
+            onDelete={handleDelete}
           />
         ) : (
           <span />
         )}
         <div className="flex gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => (onDone ? onDone() : router.back())}
-            disabled={pending}
-          >
+          <Button type="button" variant="outline" onClick={onDone} disabled={pending}>
             Cancel
           </Button>
           <Button type="submit" disabled={pending}>

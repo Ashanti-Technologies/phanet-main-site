@@ -78,6 +78,7 @@ export function DateRangePicker() {
     const params = new URLSearchParams(searchParams.toString());
     params.set("from", isoDay(from));
     params.set("to", isoDay(to));
+    params.delete("page"); // a table on page 3 of the old range has no page 3 here
     startTransition(() => {
       router.push(`?${params.toString()}`);
     });

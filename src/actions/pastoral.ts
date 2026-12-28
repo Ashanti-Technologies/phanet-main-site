@@ -138,6 +138,7 @@ export async function getMyTasks() {
     include: {
       member: { select: { id: true, fullName: true, preferredName: true } },
       createdBy: { select: { id: true, name: true, email: true } },
+      guest: { select: { id: true } },
     },
   });
 }

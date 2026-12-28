@@ -78,5 +78,27 @@ export function relTime(date: Date | string): string {
   if (hr < 24) return `${hr}h ago`;
   const dy = Math.floor(hr / 24);
   if (dy < 7) return `${dy}d ago`;
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return formatDate(d);
+}
+
+// Fixed locale and zone (Ghana is UTC+0 all year), so the server and the
+// browser print the same text and nothing shifts on hydration.
+const DATE_FMT = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const DATE_TIME_FMT = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "UTC",
+});
+
+/** "3 Nov 2026" */
+export function formatDate(date: Date | string): string {
+  return DATE_FMT.format(new Date(date));
+}
+
+/** "3 Nov 2026, 14:05" (GMT) */
+export function formatDateTime(date: Date | string): string {
+  return DATE_TIME_FMT.format(new Date(date));
 }

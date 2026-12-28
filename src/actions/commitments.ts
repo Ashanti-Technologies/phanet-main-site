@@ -7,6 +7,7 @@ import {
   requireAuth,
   requirePermission,
   getSessionOrNull,
+  scopeOf,
 } from "@/lib/auth-guard";
 import {
   commitmentCreateSchema,
@@ -138,10 +139,14 @@ export async function getCommitmentsByProject(
     where.status = { in: filters.status };
   }
 
+  // Contact details need their own permission (see CLAUDE.md, Access control).
+  const canSeeContact = (await scopeOf("read", "MemberContact")) === "all";
+
   if (filters.search) {
     where.OR = [
       { fullName: { contains: filters.search, mode: "insensitive" } },
-      { email: { contains: filters.search, mode: "insensitive" } },
+      // Searching by an address you can't see would still confirm it exists.
+      ...(canSeeContact ? [{ email: { contains: filters.search, mode: "insensitive" as const } }] : []),
     ];
   }
 
@@ -155,20 +160,13 @@ export async function getCommitmentsByProject(
         ? { amountCommitted: dir }
         : { createdAt: filters.sort ? dir : "desc" };
 
-  const [commitments, total] = await Promise.all([
-    prisma.commitment.findMany({
-      where,
-      include: {
-        user: {
-          select: { id: true, name: true, email: true, image: true },
-        },
-      },
-      orderBy,
-      skip,
-      take: limit,
-    }),
+  const [rows, total] = await Promise.all([
+    prisma.commitment.findMany({ where, orderBy, skip, take: limit }),
     prisma.commitment.count({ where }),
   ]);
+  const commitments = canSeeContact
+    ? rows
+    : rows.map((c) => ({ ...c, email: "", phone: null, whatsapp: null, address: null }));
 
   return {
     commitments,
@@ -179,6 +177,22 @@ export async function getCommitmentsByProject(
       totalPages: Math.ceil(total / limit),
     },
   };
+}
+
+/** Pledge counts and pledged amounts for one project, by status (Admin only). */
+export async function getPledgeTotals(projectId: string) {
+  await requirePermission("read", "Commitment");
+  const groups = await prisma.commitment.groupBy({
+    by: ["status"],
+    where: { projectId },
+    _count: true,
+    _sum: { amountCommitted: true },
+  });
+  const of = (status: "PENDING" | "CONFIRMED" | "CANCELLED") => {
+    const g = groups.find((x) => x.status === status);
+    return { count: g?._count ?? 0, amount: g?._sum.amountCommitted?.toNumber() ?? 0 };
+  };
+  return { pending: of("PENDING"), confirmed: of("CONFIRMED"), cancelled: of("CANCELLED") };
 }
 
 /**
@@ -224,7 +238,7 @@ export async function updateCommitmentStatus(
   await logAudit({ action: "commitment.status", subject: "Commitment", subjectId: commitment.id, meta: { from: before?.status, to: validated.status } });
 
   revalidatePath(`/projects/${commitment.projectId}`);
-  revalidatePath(`/admin/projects/${commitment.projectId}/commitments`);
+  revalidatePath(`/admin/projects/${commitment.projectId}`);
 
   return { success: true, commitment };
 }
@@ -269,20 +283,15 @@ export async function getCommitmentsForExport(projectId: string) {
 
   const commitments = await prisma.commitment.findMany({
     where: { projectId },
-    include: {
-      user: {
-        select: { name: true, email: true },
-      },
-    },
     orderBy: { createdAt: "desc" },
   });
   await logAudit({ action: "commitment.export", subject: "Commitment", meta: { projectId, rows: commitments.length } });
+  // Contact columns are left out without contact access (see CLAUDE.md, Access control).
+  const canSeeContact = (await scopeOf("read", "MemberContact")) === "all";
 
   return commitments.map((c) => ({
     "Full Name": c.fullName,
-    Email: c.email,
-    Phone: c.phone || "",
-    WhatsApp: c.whatsapp || "",
+    ...(canSeeContact ? { Email: c.email, Phone: c.phone || "", WhatsApp: c.whatsapp || "" } : {}),
     Country: c.country,
     "Church Unit": c.churchUnit || "",
     Amount: Number(c.amountCommitted),
@@ -311,15 +320,14 @@ export async function updateCommitmentFinance(data: ManualFinanceUpdateInput) {
   });
   const commitment = await prisma.commitment.update({
     where: { id: validated.id },
+    // undefined = leave alone. A page opened before a payment came in must not undo what the ledger synced.
     data: {
       status: validated.status,
       confirmedAmount:
-        validated.confirmedAmount === undefined || validated.confirmedAmount === null
-          ? null
-          : new Prisma.Decimal(validated.confirmedAmount),
-      confirmedAt: validated.confirmedAt ?? null,
-      paymentNote: validated.paymentNote || null,
-      internalNote: validated.internalNote || null,
+        validated.confirmedAmount == null ? validated.confirmedAmount : new Prisma.Decimal(validated.confirmedAmount),
+      confirmedAt: validated.confirmedAt,
+      paymentNote: validated.paymentNote === undefined ? undefined : validated.paymentNote || null,
+      internalNote: validated.internalNote === undefined ? undefined : validated.internalNote || null,
     },
     include: { project: true },
   });
@@ -337,7 +345,7 @@ export async function updateCommitmentFinance(data: ManualFinanceUpdateInput) {
   });
 
   revalidatePath(`/projects/${commitment.projectId}`);
-  revalidatePath(`/admin/projects/${commitment.projectId}/commitments`);
+  revalidatePath(`/admin/projects/${commitment.projectId}`);
   revalidatePath("/admin");
 
   return { success: true, commitment };

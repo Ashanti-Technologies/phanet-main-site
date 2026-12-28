@@ -13,6 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/app/components/ui/select";
+import { EmptyBox, errorText } from "@/app/admin/_components/form-bits";
 import { StatusBadge } from "@/app/admin/_components/status-badge";
 
 type Guest = {
@@ -59,50 +60,44 @@ export function GuestsList({
   chapters,
   users,
   canSeeMembers,
+  canUpdate,
+  empty,
 }: {
   guests: Guest[];
+  empty: string;
   chapters: { id: string; name: string }[];
   users: { id: string; name: string }[];
   canSeeMembers: boolean;
+  /** May move a guest to another chapter or hand them to someone. */
+  canUpdate: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{ id: string; message: string } | null>(null);
   const [assignee, setAssignee] = useState<Record<string, string>>({});
 
   async function run(guestId: string, fn: () => Promise<unknown>) {
     setBusy(guestId);
-    setError(null);
+    setFailed(null);
     try {
       await fn();
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      setFailed({ id: guestId, message: errorText(err, "That didn't save. Try again.") });
     } finally {
       setBusy(null);
     }
   }
 
-  if (guests.length === 0) {
-    return (
-      <div className="rounded-md border border-dashed p-8 text-center text-sm text-muted-foreground">
-        No guests here.
-      </div>
-    );
-  }
+  if (guests.length === 0) return <EmptyBox>{empty}</EmptyBox>;
 
   return (
-    <div className="space-y-3">
-      {error && (
-        <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
-          {error}
-        </div>
-      )}
+    <ul className="divide-y rounded-lg border bg-card">
       {guests.map((g) => {
         const m = g.member;
         const who = assignee[g.id] ?? ME;
         return (
-          <div key={g.id} className="space-y-3 rounded-md border p-4">
+          <li key={g.id} className="space-y-3 p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="font-medium">
@@ -158,7 +153,14 @@ export function GuestsList({
               )}
             </div>
 
-            <div className="flex flex-wrap items-end gap-3 border-t pt-3">
+            {failed?.id === g.id && (
+              <p role="alert" className="text-sm text-destructive">
+                {failed.message}
+              </p>
+            )}
+
+            {canUpdate && (
+            <div className="flex flex-wrap items-end gap-3">
               <div className="space-y-1">
                 <label className="text-xs text-muted-foreground" htmlFor={`chapter-${g.id}`}>
                   Chapter
@@ -185,14 +187,14 @@ export function GuestsList({
               </div>
 
               {!g.followUpTask && (
-                <div className="flex items-end gap-2">
+                <div className="flex flex-wrap items-end gap-2">
                   {users.length > 0 && (
                     <div className="space-y-1">
                       <label className="text-xs text-muted-foreground" htmlFor={`assignee-${g.id}`}>
                         Give to
                       </label>
                       <Select value={who} onValueChange={(v) => setAssignee((a) => ({ ...a, [g.id]: v }))}>
-                        <SelectTrigger id={`assignee-${g.id}`} size="sm" className="w-48">
+                        <SelectTrigger id={`assignee-${g.id}`} size="sm" className="w-40 sm:w-48">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -221,9 +223,10 @@ export function GuestsList({
                 </div>
               )}
             </div>
-          </div>
+            )}
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 }

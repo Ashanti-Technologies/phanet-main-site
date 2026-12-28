@@ -38,12 +38,12 @@ export function DataTableViewOptions<TData extends RowData>({
           .map((column) => (
             <DropdownMenuCheckboxItem
               key={column.id}
-              className="capitalize"
               checked={column.getIsVisible()}
               onCheckedChange={(value) => column.toggleVisibility(!!value)}
             >
-              {/* camelCase ids → words: "joinDate" → "join Date" */}
-              {column.id.replace(/([A-Z])/g, " $1")}
+              {/* `meta.label` as written, else camelCase ids → words: "joinDate" → "Join Date" */}
+              {(column.columnDef.meta as { label?: string } | undefined)?.label ??
+                column.id.replace(/([A-Z])/g, " $1").replace(/^./, (c) => c.toUpperCase())}
             </DropdownMenuCheckboxItem>
           ))}
       </DropdownMenuContent>

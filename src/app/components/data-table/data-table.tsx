@@ -52,6 +52,8 @@ interface DataTableProps<TData extends { id: string }> {
   rowCount?: number;
   /** Makes rows clickable (and Enter-activatable). Buttons inside cells should stopPropagation. */
   onRowClick?: (row: TData) => void;
+  /** Column ids hidden until switched on in the View menu. */
+  hiddenColumns?: string[];
 }
 
 export function DataTable<TData extends { id: string }>({
@@ -62,6 +64,7 @@ export function DataTable<TData extends { id: string }>({
   emptyMessage = "No results.",
   rowCount,
   onRowClick,
+  hiddenColumns = [],
 }: DataTableProps<TData>) {
   const router = useRouter();
   const pathname = usePathname();
@@ -79,7 +82,9 @@ export function DataTable<TData extends { id: string }>({
     pageSize: query.pageSize,
   };
   const [columnVisibility, setColumnVisibility] =
-    React.useState<ColumnVisibilityState>({});
+    React.useState<ColumnVisibilityState>(() =>
+      Object.fromEntries(hiddenColumns.map((id) => [id, false])),
+    );
 
   function setParams(patch: Record<string, string | null>, resetPage = true) {
     const next = new URLSearchParams(params.toString());

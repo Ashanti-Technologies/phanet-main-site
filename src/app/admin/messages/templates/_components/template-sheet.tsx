@@ -1,7 +1,6 @@
 "use client";
 
 import { Pencil } from "lucide-react";
-import { Badge } from "@/app/components/ui/badge";
 import { Button } from "@/app/components/ui/button";
 import {
   Sheet,
@@ -10,21 +9,28 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/app/components/ui/sheet";
+import { StatusBadge } from "@/app/admin/_components/status-badge";
 import type { TemplateRow } from "../../_components/message-tables";
+import { CHANNEL_LABEL, MessagePreview, bareEmail } from "../../_components/message-preview";
 import { TemplateForm } from "./template-form";
 
 /** One template's full wording, opened from a table row; `editing` swaps in the form. */
 export function TemplateSheet({
   row,
+  isNew,
+  canEdit,
   editing,
   onEdit,
   onClose,
 }: {
   row: TemplateRow | null;
+  isNew?: boolean;
+  canEdit: boolean;
   editing: boolean;
   onEdit: (editing: boolean) => void;
   onClose: () => void;
 }) {
+  const notSetUp = row?.status === "Not set up";
   return (
     <Sheet open={!!row} onOpenChange={(open) => !open && onClose()}>
       <SheetContent className="w-full gap-0 sm:max-w-xl">
@@ -32,12 +38,13 @@ export function TemplateSheet({
           <>
             <SheetHeader className="border-b pr-10">
               <SheetTitle>{row.name}</SheetTitle>
-              <SheetDescription>{row.description ?? "Custom template for bulk messages."}</SheetDescription>
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                <Badge variant={row.type === "Automatic" ? "default" : "outline"}>{row.type}</Badge>
-                <Badge variant="outline">{row.channel}</Badge>
-                {row.status && <Badge variant="secondary">{row.status}</Badge>}
-              </div>
+              <SheetDescription>{row.description ?? "A message you can start from in Compose."}</SheetDescription>
+              {!isNew && (
+                <p className="flex flex-wrap items-center gap-2 pt-1 text-sm text-muted-foreground">
+                  {row.type} · {CHANNEL_LABEL[row.channel]}
+                  {notSetUp && <StatusBadge status="NOT_SET_UP" label="Not set up, not sending" tone="warning" />}
+                </p>
+              )}
             </SheetHeader>
 
             <div className="flex-1 overflow-y-auto p-4">
@@ -46,7 +53,7 @@ export function TemplateSheet({
                   key={row.id}
                   initial={{
                     id: row.templateId,
-                    name: row.systemName ?? row.name,
+                    name: isNew ? "" : (row.systemName ?? row.name),
                     channel: row.channel,
                     subject: row.subject,
                     body: row.body,
@@ -56,58 +63,44 @@ export function TemplateSheet({
                 />
               ) : (
                 <div className="space-y-5">
-                  {row.status === "Not set up" ? (
+                  {notSetUp ? (
                     <p className="text-sm text-muted-foreground">
-                      No wording yet, so nothing is sent. Set it up to start sending.
+                      This message has no wording yet, so the site skips it.{" "}
+                      {canEdit ? "Set it up to start sending." : "Someone who can edit templates needs to set it up."}
                     </p>
+                  ) : row.channel === "EMAIL" ? (
+                    <div className="space-y-2">
+                      <MessagePreview
+                        channel="EMAIL"
+                        subject={row.subject}
+                        html={row.previewHtml ?? bareEmail(row.body)}
+                      />
+                      <details className="text-xs">
+                        <summary className="cursor-pointer text-muted-foreground">Wording as saved</summary>
+                        <pre className="mt-1.5 whitespace-pre-wrap break-words rounded-md border bg-muted/40 p-3 font-mono">
+                          {row.body}
+                        </pre>
+                      </details>
+                    </div>
                   ) : (
-                    <>
-                      {row.channel === "EMAIL" && (
-                        <Field label="Subject">
-                          <p className="text-sm">{row.subject || "—"}</p>
-                        </Field>
-                      )}
-                      {row.channel === "EMAIL" ? (
-                        <Field label="Preview">
-                          {/* Empty sandbox: no scripts, forms or navigation from template HTML. */}
-                          <iframe
-                            title={`${row.name} preview`}
-                            sandbox=""
-                            srcDoc={
-                              row.previewHtml ??
-                              `<!doctype html><meta charset="utf-8"><body style="margin:0;padding:16px;font:14px/1.5 system-ui,sans-serif;color:#111;background:#fff">${row.body}</body>`
-                            }
-                            className="h-96 w-full rounded-md border bg-white"
-                          />
-                          <details className="text-xs">
-                            <summary className="cursor-pointer text-muted-foreground">HTML source</summary>
-                            <pre className="mt-1.5 whitespace-pre-wrap break-words rounded-md border bg-muted/40 p-3 font-mono">
-                              {row.body}
-                            </pre>
-                          </details>
-                        </Field>
-                      ) : (
-                        <Field label="Message">
-                          <pre className="whitespace-pre-wrap break-words rounded-md border bg-muted/40 p-3 font-mono text-xs">
-                            {row.body}
-                          </pre>
-                        </Field>
-                      )}
-                    </>
+                    <MessagePreview channel="SMS" text={row.body} />
                   )}
                   {row.variables.length > 0 && (
-                    <Field label="Variables">
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-medium text-muted-foreground">Filled in for each person</p>
                       <div className="flex flex-wrap gap-1">
                         {row.variables.map((v) => (
                           <code key={v} className="rounded bg-muted px-1.5 py-0.5 text-xs">{`{{${v}}}`}</code>
                         ))}
                       </div>
-                    </Field>
+                    </div>
                   )}
-                  <Button onClick={() => onEdit(true)}>
-                    <Pencil className="mr-1.5 h-4 w-4" />
-                    {row.status === "Not set up" ? "Set up" : "Edit"}
-                  </Button>
+                  {canEdit && (
+                    <Button size="sm" onClick={() => onEdit(true)}>
+                      <Pencil className="mr-1.5 h-4 w-4" />
+                      {notSetUp ? "Set up" : "Edit"}
+                    </Button>
+                  )}
                 </div>
               )}
             </div>
@@ -115,14 +108,5 @@ export function TemplateSheet({
         )}
       </SheetContent>
     </Sheet>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="space-y-1.5">
-      <p className="text-xs font-medium text-muted-foreground">{label}</p>
-      {children}
-    </div>
   );
 }

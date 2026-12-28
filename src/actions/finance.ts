@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/database";
-import { requireAdmin, requirePermission } from "@/lib/auth-guard";
+import { requireAdmin, requirePermission, scopeOf } from "@/lib/auth-guard";
 import { logAudit } from "@/lib/audit";
 import { syncCommitment, syncRegistrationPayment } from "@/lib/finance-ledger";
 import { budgetActuals } from "@/lib/finance-summary";
@@ -123,19 +123,23 @@ export async function searchMembersForFinance(q: string) {
   await requirePermission("create", "Income");
   const trimmed = q.trim();
   if (trimmed.length < 2) return [];
-  return prisma.member.findMany({
+  // Phone and email (shown, and searchable) need contact access (see CLAUDE.md, Access control).
+  const canSeeContact = (await scopeOf("read", "MemberContact")) === "all";
+  const members = await prisma.member.findMany({
     where: {
       OR: [
         { fullName: { contains: trimmed, mode: "insensitive" } },
         { preferredName: { contains: trimmed, mode: "insensitive" } },
-        { phone: { contains: trimmed } },
-        { email: { contains: trimmed, mode: "insensitive" } },
+        ...(canSeeContact
+          ? [{ phone: { contains: trimmed } }, { email: { contains: trimmed, mode: "insensitive" as const } }]
+          : []),
       ],
     },
     take: 15,
     orderBy: { fullName: "asc" },
     select: { id: true, fullName: true, phone: true },
   });
+  return canSeeContact ? members : members.map((m) => ({ ...m, phone: null }));
 }
 
 /** Everything the income form needs to prefill a pledge payment. */
@@ -372,7 +376,7 @@ export async function setExpenseStatus(input: ExpenseStatusInput) {
   });
   if (!current || current.voidedAt) throw new Error("Expense not found");
   if (!ALLOWED_TRANSITIONS[current.status].includes(status)) {
-    throw new Error(`Can't move an expense from ${current.status} to ${status}`);
+    throw new Error(`An expense that is ${current.status.toLowerCase()} can't be marked ${status.toLowerCase()}`);
   }
   const fields = statusFields(status, session.user.id);
   // Paying straight from PENDING also records the approval.
@@ -384,7 +388,7 @@ export async function setExpenseStatus(input: ExpenseStatusInput) {
     where: { id, status: current.status, voidedAt: null },
     data: fields,
   });
-  if (count === 0) throw new Error("Expense changed in the meantime — reload and try again");
+  if (count === 0) throw new Error("This expense changed in the meantime. Reload and try again.");
   await logAudit({
     action: "expense.status",
     subject: "Expense",
@@ -509,8 +513,11 @@ export async function listRecurringGifts() {
     },
     take: 1000,
   });
+  // Contact details need their own permission (see CLAUDE.md, Access control).
+  const canSeeContact = (await scopeOf("read", "MemberContact")) === "all";
   return gifts.map((g) => ({
     ...g,
+    email: canSeeContact ? g.email : "",
     amount: g.amount.toNumber(),
     nextChargeAt: g.nextChargeAt?.toISOString() ?? null,
     createdAt: g.createdAt.toISOString(),

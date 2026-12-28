@@ -63,6 +63,39 @@ export async function getProjects(options?: {
   }));
 }
 
+/** Admin list: every project with its pledge figures (amounts only). */
+export async function getAdminProjects() {
+  await requirePermission("read", "Project");
+  const projects = await prisma.project.findMany({
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      fundingMode: true,
+      targetAmount: true,
+      updatedAt: true,
+      commitments: {
+        where: { status: { not: "CANCELLED" } },
+        select: { status: true, amountCommitted: true, confirmedAmount: true },
+      },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  // Integer pesewas, like the ledger.
+  const total = (amounts: Prisma.Decimal[]) => amounts.reduce((sum, a) => sum + Math.round(a.toNumber() * 100), 0) / 100;
+  return projects.map(({ commitments, targetAmount, updatedAt, ...p }) => ({
+    ...p,
+    targetAmount: targetAmount.toNumber(),
+    updatedAt: updatedAt.toISOString(),
+    pledges: commitments.length,
+    // Same rule as the public page: a confirmed pledge counts what was received, else what was pledged.
+    raised: total(commitments.filter((c) => c.status === "CONFIRMED").map((c) => c.confirmedAmount ?? c.amountCommitted)),
+    pendingAmount: total(commitments.filter((c) => c.status === "PENDING").map((c) => c.amountCommitted)),
+  }));
+}
+
+export type AdminProjectRow = Awaited<ReturnType<typeof getAdminProjects>>[number];
+
 /**
  * Get a single project by ID
  */

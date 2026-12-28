@@ -38,7 +38,7 @@ export async function createProofUpload(data: ProofUploadCreateInput) {
   });
   await logAudit({ action: "proof_upload.create", subject: "ProofUpload", subjectId: proof.id, meta: { projectId: validated.projectId } });
 
-  revalidatePath(`/admin/projects/${validated.projectId}/proofs`);
+  revalidatePath(`/admin/projects/${validated.projectId}`);
   revalidatePath(`/projects/${validated.projectId}`);
 
   return { success: true, proof };
@@ -56,7 +56,7 @@ export async function deleteProofUpload(id: string) {
   });
   await logAudit({ action: "proof_upload.delete", subject: "ProofUpload", subjectId: id, meta: { projectId: proof.projectId } });
 
-  revalidatePath(`/admin/projects/${proof.projectId}/proofs`);
+  revalidatePath(`/admin/projects/${proof.projectId}`);
   revalidatePath(`/projects/${proof.projectId}`);
 
   return { success: true };

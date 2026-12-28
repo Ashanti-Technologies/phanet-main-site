@@ -2,154 +2,100 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
+import Image from "next/image";
 import type { CldUploadWidgetProps } from "next-cloudinary";
+import { Loader2, Plus, Trash2 } from "lucide-react";
 import { addProjectImage, deleteProjectImage } from "@/actions/images";
 import { ConfirmDelete } from "@/app/components/confirm-delete";
 import { Button } from "@/app/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/app/components/ui/card";
-import { Plus, Trash2, Loader2, ImageIcon } from "lucide-react";
-import Image from "next/image";
+import { ErrorBox } from "@/app/admin/_components/form-bits";
 
 const CldUploadWidget = dynamic<CldUploadWidgetProps>(
   () => import("next-cloudinary").then((mod) => mod.CldUploadWidget),
   { ssr: false },
 );
 
-const CLOUDINARY_UPLOAD_PRESET =
-  process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET?.trim();
+const CLOUDINARY_UPLOAD_PRESET = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET?.trim();
 
-interface ProjectImagesProps {
-  project: {
-    id: string;
-    images: Array<{
-      id: string;
-      url: string;
-      publicId: string;
-      order: number;
-    }>;
-  };
-}
+type ProjectImage = { id: string; url: string; publicId: string; order: number };
 
-export function ProjectImages({ project }: ProjectImagesProps) {
-  const [images, setImages] = useState(project.images);
-  const [isUploading, setIsUploading] = useState(false);
+export function ProjectImages({ projectId, title, initial }: { projectId: string; title: string; initial: ProjectImage[] }) {
+  const [images, setImages] = useState(initial);
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  async function handleUploadSuccess(result: {
-    info: { secure_url: string; public_id: string };
-  }) {
-    setIsUploading(true);
+  async function handleUploadSuccess(info: { secure_url: string; public_id: string }) {
+    setIsSaving(true);
+    setError(null);
     try {
-      const response = await addProjectImage({
-        projectId: project.id,
-        url: result.info.secure_url,
-        publicId: result.info.public_id,
-      });
-
-      if (response.success && response.image) {
-        setImages([...images, response.image]);
-      }
-    } catch (error) {
-      console.error("Failed to save image:", error);
+      const response = await addProjectImage({ projectId, url: info.secure_url, publicId: info.public_id });
+      if (response.success && response.image) setImages((imgs) => [...imgs, response.image]);
+      else setError("The image uploaded but wasn't added to the project. Try again.");
+    } catch (err) {
+      console.error("Failed to save project image:", err);
+      setError("The image uploaded but wasn't added to the project. Try again.");
     } finally {
-      setIsUploading(false);
+      setIsSaving(false);
     }
   }
 
-  async function handleDelete(imageId: string) {
-    await deleteProjectImage(imageId);
-    setImages((imgs) => imgs.filter((img) => img.id !== imageId));
-  }
-
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Project images</CardTitle>
-        <CardDescription>Add images to showcase your project</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
-          {images.map((image) => (
-            <div
-              key={image.id}
-              className="group relative aspect-video overflow-hidden rounded-lg border bg-muted"
-            >
-              <Image
-                src={image.url}
-                alt="Project image"
-                fill
-                className="object-cover"
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        {images.length === 0
+          ? "No images yet. The first one you add becomes the cover on the public page."
+          : "Shown on the public page in this order. The first is the cover."}
+      </p>
+      <ErrorBox error={error} />
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {images.map((image, i) => (
+          <div key={image.id} className="relative aspect-video overflow-hidden rounded-lg border bg-muted">
+            <Image src={image.url} alt={`${title}, image ${i + 1}`} fill className="object-cover" sizes="(min-width: 1024px) 33vw, 100vw" />
+            <div className="absolute right-2 top-2">
+              <ConfirmDelete
+                trigger={
+                  <Button variant="secondary" size="icon" aria-label={`Delete image ${i + 1}`}>
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                }
+                title="Delete this image?"
+                description="It is removed from the public page straight away."
+                confirmLabel="Delete image"
+                onConfirm={async () => {
+                  const res = await deleteProjectImage(image.id);
+                  setImages((imgs) => imgs.filter((img) => img.id !== image.id));
+                  return res;
+                }}
               />
-              <div className="absolute inset-0 flex items-center justify-center bg-midnight-green/60 opacity-0 transition-opacity group-hover:opacity-100">
-                <ConfirmDelete
-                  trigger={
-                    <Button variant="destructive" size="sm" aria-label="Delete image">
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  }
-                  title="Delete this image?"
-                  confirmLabel="Delete image"
-                  onConfirm={() => handleDelete(image.id)}
-                />
-              </div>
             </div>
-          ))}
-
-          {CLOUDINARY_UPLOAD_PRESET ? (
-            <CldUploadWidget
-              uploadPreset={CLOUDINARY_UPLOAD_PRESET}
-              signatureEndpoint="/api/sign-cloudinary-params"
-              onSuccess={(result) =>
-                handleUploadSuccess(
-                  result as { info: { secure_url: string; public_id: string } },
-                )
-              }
-            >
-              {({ open }) => (
-                <button
-                  type="button"
-                  onClick={() => open()}
-                  disabled={isUploading}
-                  className="flex aspect-video items-center justify-center rounded-lg border-2 border-dashed border-muted-foreground/25 bg-muted/50 transition-colors hover:border-muted-foreground/50 hover:bg-muted"
-                >
-                  {isUploading ? (
-                    <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-                  ) : (
-                    <div className="flex flex-col items-center gap-2 text-muted-foreground">
-                      <Plus className="h-8 w-8" />
-                      <span className="text-sm">Add image</span>
-                    </div>
-                  )}
-                </button>
-              )}
-            </CldUploadWidget>
-          ) : (
-            <div className="flex aspect-video items-center justify-center rounded-lg border-2 border-dashed border-muted-foreground/25 bg-muted/30 p-4 text-center">
-              <div className="flex flex-col items-center gap-2 text-muted-foreground">
-                <ImageIcon className="h-8 w-8" />
-                <span className="text-sm font-medium">Uploads unavailable</span>
-                <span className="text-xs">
-                  Set NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET.
-                </span>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {images.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-8 text-center">
-            <ImageIcon className="h-12 w-12 text-muted-foreground/50" />
-            <p className="mt-2 text-sm text-muted-foreground">
-              No images yet. Click the button above to add images.
-            </p>
           </div>
+        ))}
+
+        {CLOUDINARY_UPLOAD_PRESET ? (
+          <CldUploadWidget
+            uploadPreset={CLOUDINARY_UPLOAD_PRESET}
+            signatureEndpoint="/api/sign-cloudinary-params"
+            onSuccess={(result) => handleUploadSuccess((result as { info: { secure_url: string; public_id: string } }).info)}
+            onError={() => setError("The upload didn't finish. Check the file and try again.")}
+          >
+            {({ open }) => (
+              <button
+                type="button"
+                onClick={() => open()}
+                disabled={isSaving}
+                className="flex aspect-video flex-col items-center justify-center gap-2 rounded-lg border border-dashed text-sm text-muted-foreground transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {isSaving ? <Loader2 className="h-5 w-5 animate-spin" /> : <Plus className="h-5 w-5" />}
+                {isSaving ? "Adding…" : "Add image"}
+              </button>
+            )}
+          </CldUploadWidget>
+        ) : (
+          <p className="flex aspect-video items-center justify-center rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
+            Image uploads aren&apos;t set up on this site yet. Ask whoever maintains it.
+          </p>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }
