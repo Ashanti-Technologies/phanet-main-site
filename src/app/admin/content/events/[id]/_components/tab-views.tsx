@@ -10,15 +10,18 @@ import {
 } from "@/app/components/animate-ui/components/animate/tabs";
 
 /**
- * Registered / In progress / Awaiting payment switch inside the Registrations
- * tab. The tables keep their search/sort/page in the URL, so switching resets
- * those (one table's sort column means nothing to the other).
+ * Second row of tabs inside an event tab (Registrations, Attendance). The
+ * tables keep their search/sort/page in the URL, so switching resets those
+ * (one table's sort column means nothing to the other).
  */
-export function RegistrationViews({
+export function TabViews({
+  tab,
   views,
   children,
 }: {
-  views: { value: string; label: string; count: number }[];
+  /** The event tab these sit in (`?tab=`) */
+  tab: string;
+  views: { value: string; label: string; count?: number }[];
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -28,7 +31,7 @@ export function RegistrationViews({
       value={value}
       onValueChange={(v) => {
         setValue(v);
-        window.history.replaceState(null, "", `${pathname}?tab=registrations`);
+        window.history.replaceState(null, "", `${pathname}?tab=${tab}`);
       }}
       className="gap-4"
     >
@@ -38,9 +41,11 @@ export function RegistrationViews({
             {views.map((v) => (
               <TabsTrigger key={v.value} value={v.value} className="px-4 whitespace-nowrap">
                 {v.label}
-                <span className="rounded-full bg-current/15 px-1.5 py-px font-mono text-xs tabular-nums">
-                  {v.count}
-                </span>
+                {v.count !== undefined && (
+                  <span className="rounded-full bg-current/15 px-1.5 py-px font-mono text-xs tabular-nums">
+                    {v.count}
+                  </span>
+                )}
               </TabsTrigger>
             ))}
           </TabsList>

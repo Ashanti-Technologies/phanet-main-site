@@ -39,8 +39,11 @@ export default async function CheckInDeskPage({ params, searchParams }: Props) {
     <CheckInDesk
       eventTitle={event.title}
       arrivalId={arrival}
+      eventDate={event.date.toISOString()}
       sessions={event.sessions.map((s) => ({
         id: s.id,
+        date: s.date.toISOString(),
+        title: s.title,
         label: `${dayLabel(s.date)}, ${clock(s.date)} · ${s.title}`,
       }))}
       initialSession={current}

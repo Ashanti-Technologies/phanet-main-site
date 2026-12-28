@@ -9,6 +9,8 @@ import { DataTable } from "@/app/components/data-table/data-table";
 import { DataTableColumnHeader } from "@/app/components/data-table/data-table-column-header";
 import { columnHelper, facetFilterFn } from "@/app/components/data-table/features";
 import type { AttendeeRow } from "@/lib/event-registration";
+import { dayLabel, isEarly } from "@/lib/check-in-window";
+import { EarlyCheckIn } from "@/app/admin/check-in/_components/early-check-in";
 import { TONE_TEXT } from "@/app/admin/_components/status-badge";
 import { DeleteBookingButton, RecordPaymentDialog } from "./payment-actions";
 import { AttendeeSheet } from "./attendee-sheet";
@@ -19,6 +21,8 @@ import {
 } from "@/lib/schemas/event-registration.schema";
 
 type Row = AttendeeRow & {
+  /** ISO start of the event */
+  eventDate: string;
   checkedInLabel: string;
   paymentLabel: string;
   leadsBooking: boolean;
@@ -90,18 +94,34 @@ const feeColumns = [
 function CheckInCell({ row }: { row: Row }) {
   const [isPending, startTransition] = useTransition();
   const [checked, setChecked] = useOptimistic(row.checkedIn);
+  const [asking, setAsking] = useState(false);
+  const save = (v: boolean) =>
+    startTransition(async () => {
+      setChecked(v);
+      await setAttendeeCheckIn(row.id, v);
+    });
   return (
-    <Checkbox
-      aria-label={`Checked in: ${row.name}`}
-      checked={checked}
-      disabled={isPending}
-      onCheckedChange={(v) =>
-        startTransition(async () => {
-          setChecked(v === true);
-          await setAttendeeCheckIn(row.id, v === true);
-        })
-      }
-    />
+    <>
+      <Checkbox
+        aria-label={`Checked in: ${row.name}`}
+        checked={checked}
+        disabled={isPending}
+        onCheckedChange={(v) => {
+          if (v === true && isEarly({ date: row.eventDate, isArrival: true }, new Date())) setAsking(true);
+          else save(v === true);
+        }}
+      />
+      <EarlyCheckIn
+        open={asking}
+        title="This event"
+        starts={dayLabel(row.eventDate)}
+        onCancel={() => setAsking(false)}
+        onConfirm={() => {
+          setAsking(false);
+          save(true);
+        }}
+      />
+    </>
   );
 }
 
@@ -210,12 +230,15 @@ const uniq = (values: string[]) =>
 export function AttendeesTable({
   rows,
   fields,
+  eventDate,
   showRoom,
   showFees,
   showContact,
 }: {
   rows: AttendeeRow[];
   fields: RegistrationField[];
+  /** ISO; checking in before this day asks first */
+  eventDate: string;
   showRoom: boolean;
   /** Event charges fees (pay at the event / online). */
   showFees: boolean;
@@ -228,6 +251,7 @@ export function AttendeesTable({
   for (const r of rows) peopleByBooking.set(r.registrationId, [...(peopleByBooking.get(r.registrationId) ?? []), r.name]);
   const data: Row[] = rows.map((r) => ({
     ...r,
+    eventDate,
     bookingPeople: peopleByBooking.get(r.registrationId) ?? [r.name],
     leadsBooking: !seen.has(r.registrationId) && !!seen.add(r.registrationId),
     checkedInLabel: r.checkedIn ? "Checked in" : "Not yet",

@@ -5,7 +5,7 @@ import { Check, CloudOff, Loader2, Search, UserPlus, Users } from "lucide-react"
 import { searchMembersForCheckIn } from "@/actions/attendance";
 import { checkInPeople, getDesk, undoCheckIn } from "@/actions/check-in";
 import type { Desk } from "@/lib/check-in";
-import { clock, lastTimeAt } from "@/lib/check-in-window";
+import { clock, dayLabel, isEarly, lastTimeAt } from "@/lib/check-in-window";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/app/components/ui/badge";
 import { Button } from "@/app/components/ui/button";
@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/app/components/animate-ui/components/radix/switch";
 import { TONE_TEXT } from "@/app/admin/_components/status-badge";
 import { AddPerson } from "./add-person";
+import { EarlyCheckIn } from "./early-check-in";
 import { SessionFacts } from "./session-facts";
 import { addTaps, removeTaps, unsaved, useUnsaved, type Tap } from "./unsaved";
 
@@ -22,7 +23,9 @@ type Person = Desk["people"][number];
 type Props = {
   eventTitle: string;
   arrivalId: string;
-  sessions: { id: string; label: string }[];
+  /** ISO start of the event */
+  eventDate: string;
+  sessions: { id: string; label: string; title: string; date: string }[];
   initialSession: string;
   initialDesk: Desk;
 };
@@ -48,7 +51,7 @@ function matcher(q: string) {
  * phone until saved. Talks to the server only through actions: router.refresh() without a
  * connection would replace the page with the browser's offline screen.
  */
-export function CheckInDesk({ eventTitle, arrivalId, sessions, initialSession, initialDesk }: Props) {
+export function CheckInDesk({ eventTitle, arrivalId, eventDate, sessions, initialSession, initialDesk }: Props) {
   const [sessionId, setSessionId] = useState(initialSession);
   const [desk, setDesk] = useState<Desk | null>(initialDesk);
   const [q, setQ] = useState("");
@@ -57,6 +60,9 @@ export function CheckInDesk({ eventTitle, arrivalId, sessions, initialSession, i
   const [paper, setPaper] = useState(false);
   const [paperTime, setPaperTime] = useState("");
   const [adding, setAdding] = useState(false);
+  /** What to do if they say yes to checking in early; asked once per session. */
+  const [early, setEarly] = useState<{ go: () => void } | null>(null);
+  const earlyOk = useRef(new Set<string>());
   const queue = useUnsaved();
   const viewing = useRef(sessionId);
   const saving = useRef(false);
@@ -135,12 +141,23 @@ export function CheckInDesk({ eventTitle, arrivalId, sessions, initialSession, i
   const paperAt = paper ? lastTimeAt(paperTime, new Date()) : null;
   const needsTime = paper && !paperAt;
 
+  const session = sessions.find((s) => s.id === sessionId);
+  const starts = session?.date ?? eventDate;
+
+  /** Runs `go`, first asking if the event or session hasn't started. Works without a signal. */
+  function unlessEarly(go: () => void) {
+    if (!earlyOk.current.has(sessionId) && isEarly({ date: starts, isArrival }, new Date())) setEarly({ go });
+    else go();
+  }
+
   function checkIn(people: { id: string; name: string }[]) {
     if (needsTime) return setNotice("Enter the time from the paper sheet first.");
-    setNotice(null);
-    const at = paper ? lastTimeAt(paperTime, new Date())!.getTime() : Date.now();
-    addTaps(people.map((p) => ({ serviceId: sessionId, memberId: p.id, name: p.name, at })));
-    void flush();
+    unlessEarly(() => {
+      setNotice(null);
+      const at = paper ? lastTimeAt(paperTime, new Date())!.getTime() : Date.now();
+      addTaps(people.map((p) => ({ serviceId: sessionId, memberId: p.id, name: p.name, at })));
+      void flush();
+    });
   }
 
   async function undo(person: { id: string; name: string }) {
@@ -312,7 +329,7 @@ export function CheckInDesk({ eventTitle, arrivalId, sessions, initialSession, i
               none={groups.length === 0}
               isIn={isIn}
               onPick={(p) => checkIn([p])}
-              onAdd={() => setAdding(true)}
+              onAdd={() => unlessEarly(() => setAdding(true))}
             />
           )}
         </>
@@ -333,6 +350,19 @@ export function CheckInDesk({ eventTitle, arrivalId, sessions, initialSession, i
           </div>
         )}
       </div>
+
+      <EarlyCheckIn
+        open={!!early}
+        title={session?.title ?? eventTitle}
+        starts={session ? `${dayLabel(starts)}, ${clock(starts)}` : dayLabel(starts)}
+        note="You won't be asked again for this one until you reload the page."
+        onCancel={() => setEarly(null)}
+        onConfirm={() => {
+          earlyOk.current.add(sessionId);
+          early?.go();
+          setEarly(null);
+        }}
+      />
 
       {adding && (
         <AddPerson

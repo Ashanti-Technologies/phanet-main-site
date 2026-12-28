@@ -71,7 +71,8 @@ The system prompt in `src/lib/elim.ts` (shared by the website chat and the Whats
 
 Camp sessions are `Service` rows with an `eventId`; one row per event has `isArrival` (id `arrival_<eventId>`, made by `ensureArrival`). Everyone checked in anywhere is an `Attendance` row, and every write goes through `saveCheckIns` in `src/lib/check-in.ts`: the **earliest** time wins, and staff screens send a tap's *age*, never a clock time. Read arrivals from attendance, not `EventAttendee.checkedInAt` (legacy). People without a booking are a `Member` plus attendance only, never an `EventRegistration`. Ordinary-service figures must filter `service.eventId = null`.
 
-- `/admin/check-in` needs only `services.checkin`; the event's Attendance tab uses `services.view` (analytics), `services.manage` (timetable, links) and `events.export` (CSV). Never name a team, unit or role in this code.
+- `/admin/check-in` needs only `services.checkin`; the event's Attendance tab uses `services.view` (checked-in list, analytics), plus `events.view` for the "No check-in yet" list, `services.manage` (timetable, links) and `events.export` (CSV). Never name a team, unit or role in this code.
+- Staff can check in at any time, but are asked first when it's too soon (`isEarly` in `src/lib/check-in-window.ts`, `EarlyCheckIn` dialog). Never block: helpers come early.
 - The check-in screen must keep working without a signal: talk to the server only through actions (no `router.refresh()`), and keep unsaved taps in `localStorage` (`unsaved.ts`).
 - Self check-in (`/check-in/<code>` hall, `/check-in/<code>/arrive` gate, `src/actions/self-check-in.ts`) is public: same reply for every failure, never say who is already in, names through `maskName`, and look people up again on save.
 - Analytics (`src/lib/attendance-analytics.ts`): a missing check-in is not an absence. Say "no check-in recorded", and show person-to-person patterns only at `GOOD_COVERAGE` of the headcount.

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Download, X } from "lucide-react";
+import { X } from "lucide-react";
 import {
   arrivalCurve,
   arrivalsByDay,
@@ -33,7 +33,6 @@ type Props = {
   people: AttendancePerson[];
   sessions: AttendanceSession[];
   checks: Check[];
-  exportHref: string | null;
 };
 
 const FILTERS: Dimension[] = ["lifeStage", "ageGroup", "gender", "memberStatus", "relationship"];
@@ -41,7 +40,7 @@ const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : 
 const label = (s: { date: string; title: string }) => `${dayLabel(s.date)}, ${clock(s.date)} · ${s.title}`;
 
 /** How people took part: arrivals, sessions and who came. Headcounts are never filtered: they have no names. */
-export function AttendanceDashboard({ people: all, sessions, checks: allChecks, exportHref }: Props) {
+export function AttendanceDashboard({ people: all, sessions, checks: allChecks }: Props) {
   const [filters, setFilters] = useState<Filters>({});
   const [day, setDay] = useState<string | null>(null);
   const [curveOf, setCurveOf] = useState<string | null>(null);
@@ -96,14 +95,6 @@ export function AttendanceDashboard({ people: all, sessions, checks: allChecks, 
           <Button variant="ghost" size="sm" className="h-8" onClick={() => setFilters({})}>
             Reset
             <X />
-          </Button>
-        )}
-        {exportHref && (
-          <Button asChild variant="outline" size="sm" className="ml-auto h-8">
-            <a href={exportHref}>
-              <Download className="mr-1.5 h-3.5 w-3.5" />
-              Export (CSV)
-            </a>
           </Button>
         )}
       </div>

@@ -258,6 +258,7 @@ export default async function EventPage({ params, searchParams }: Props) {
           <TabsContent value="registrations">
             <RegistrationsPanel
               eventId={event.id}
+              eventDate={event.date}
               isCamp={isCamp}
               rows={rows!}
               fields={fields}
@@ -294,6 +295,7 @@ export default async function EventPage({ params, searchParams }: Props) {
             <AttendancePanel
               event={event}
               canView={canSeeAttendance}
+              canSeePeople={canSeePeople}
               canCheckIn={canCheckIn}
               canSetUp={canSetUpCheckIn}
               canExport={canExport}

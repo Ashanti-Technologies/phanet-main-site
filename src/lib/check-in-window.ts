@@ -59,6 +59,15 @@ export function arrivalOpen(event: { date: Date; endDate: Date | null }, now: Da
   return now.getTime() >= dayStart(event.date) && now.getTime() < dayStart(event.endDate ?? event.date) + DAY;
 }
 
+/**
+ * Staff may check in at any time, but are asked first when it's too soon: before the event's first
+ * day for arrival, or before self check-in could open for a session.
+ */
+export function isEarly(s: { date: Date | string; isArrival: boolean }, now: Date) {
+  const start = new Date(s.date);
+  return now.getTime() < (s.isArrival ? dayStart(start) : start.getTime() - OPENS_BEFORE_MIN * MIN);
+}
+
 /** "21:40" on a paper sheet → the last time the clock said that. Null when it isn't a time. */
 export function lastTimeAt(hhmm: string, now: Date): Date | null {
   const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(hhmm);

@@ -11,10 +11,11 @@ import { ClearPendingButton } from "./payment-actions";
 import { AttendeesTable } from "./attendees-table";
 import { DraftsTable } from "./drafts-table";
 import { MissingDetailsTable } from "./missing-details-table";
-import { RegistrationViews } from "./registration-views";
+import { TabViews } from "./tab-views";
 
 export function RegistrationsPanel({
   eventId,
+  eventDate,
   isCamp,
   rows,
   fields,
@@ -26,6 +27,7 @@ export function RegistrationsPanel({
   showContact,
 }: {
   eventId: string;
+  eventDate: Date;
   isCamp: boolean;
   rows: AttendeeRow[];
   fields: RegistrationField[];
@@ -94,7 +96,8 @@ export function RegistrationsPanel({
         </div>
       </div>
 
-      <RegistrationViews
+      <TabViews
+        tab="registrations"
         views={[
           { value: "registered", label: "Registered", count: rows.length },
           ...(missing.length ? [{ value: "missing", label: "Missing details", count: missing.length }] : []),
@@ -103,7 +106,14 @@ export function RegistrationsPanel({
         ]}
       >
         <TabsContent value="registered">
-          <AttendeesTable rows={rows} fields={fields} showRoom={isCamp} showFees={showFees} showContact={showContact} />
+          <AttendeesTable
+            rows={rows}
+            fields={fields}
+            eventDate={eventDate.toISOString()}
+            showRoom={isCamp}
+            showFees={showFees}
+            showContact={showContact}
+          />
         </TabsContent>
         {missing.length > 0 && (
           <TabsContent value="missing" className="space-y-3">
@@ -139,7 +149,7 @@ export function RegistrationsPanel({
             </section>
           </TabsContent>
         )}
-      </RegistrationViews>
+      </TabViews>
     </div>
   );
 }

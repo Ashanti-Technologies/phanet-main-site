@@ -1,6 +1,6 @@
 // Self-check for check-in windows and attendance analytics. Run: pnpm tsx scripts/attendance-check.ts
 import assert from "node:assert/strict";
-import { arrivalOpen, lastTimeAt, nextSession, openSessions } from "../src/lib/check-in-window";
+import { arrivalOpen, isEarly, lastTimeAt, nextSession, openSessions } from "../src/lib/check-in-window";
 import {
   arrivalCurve, arrivalsByDay, headline, lastDaySeen, plannedDays, returning, saidTheydCome, saidVsArrived, seenBy, sessionRow,
   type AttendancePerson, type AttendanceSession, type Check,
@@ -38,6 +38,12 @@ assert.equal(arrivalOpen(camp, d("2026-12-29T23:59")), false);
 assert.equal(arrivalOpen(camp, d("2026-12-30T00:00")), true);
 assert.equal(arrivalOpen(camp, d("2027-01-03T23:59")), true);
 assert.equal(arrivalOpen(camp, d("2027-01-04T00:00")), false);
+
+// Staff are asked before checking in ahead of time.
+assert.equal(isEarly({ date: d("2026-12-30T09:00"), isArrival: true }, d("2026-12-29T23:59")), true);
+assert.equal(isEarly({ date: d("2026-12-30T09:00"), isArrival: true }, d("2026-12-30T00:00")), false); // any time that day
+assert.equal(isEarly({ date: "2026-12-30T15:00:00.000Z", isArrival: false }, d("2026-12-30T13:59")), true);
+assert.equal(isEarly({ date: "2026-12-30T15:00:00.000Z", isArrival: false }, d("2026-12-30T14:00")), false); // an hour before
 
 assert.equal(lastTimeAt("21:40", d("2027-01-01T00:20"))?.toISOString(), "2026-12-31T21:40:00.000Z");
 assert.equal(lastTimeAt("00:10", d("2027-01-01T00:20"))?.toISOString(), "2027-01-01T00:10:00.000Z");

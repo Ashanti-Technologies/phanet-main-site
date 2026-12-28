@@ -1,8 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import Link from "next/link";
-import { Loader2, Monitor, Pencil, Plus, Printer, Trash2, UserCheck } from "lucide-react";
+import { Loader2, Monitor, Pencil, Plus, Printer, Trash2 } from "lucide-react";
 import { deleteService } from "@/actions/attendance";
 import { resetCheckInCode, saveEventSession } from "@/actions/check-in";
 import { clock, dayLabel } from "@/lib/check-in-window";
@@ -22,29 +21,15 @@ type Props = {
   sessions: AttendanceSession[];
   code: string | null;
   published: boolean;
-  canCheckIn: boolean;
-  canSetUp: boolean;
 };
 
 const DAY = 86_400_000;
 
-export function AttendanceSetup({ eventId, days, sessions, code, published, canCheckIn, canSetUp }: Props) {
+export function AttendanceSetup({ eventId, days, sessions, code, published }: Props) {
   return (
-    <div className="space-y-4">
-      {canCheckIn && (
-        <Button asChild>
-          <Link href={`/admin/check-in/${eventId}`}>
-            <UserCheck className="mr-2 h-4 w-4" />
-            Open check-in
-          </Link>
-        </Button>
-      )}
-      {canSetUp && (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Timetable eventId={eventId} days={days} sessions={sessions} />
-          <SelfCheckInLinks eventId={eventId} code={code} published={published} />
-        </div>
-      )}
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Timetable eventId={eventId} days={days} sessions={sessions} />
+      <SelfCheckInLinks eventId={eventId} code={code} published={published} />
     </div>
   );
 }
