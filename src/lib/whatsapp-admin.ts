@@ -69,7 +69,7 @@ export async function linkFromWhatsApp(waId: string, text: string): Promise<stri
   const row = code
     ? await prisma.verification.findFirst({ where: { identifier: LINK_PREFIX + code, expiresAt: { gt: new Date() } } })
     : null;
-  if (!row) return "That link code isn't valid or has expired. Get a new one from Ask in the PHANET admin site.";
+  if (!row) return "That link code isn't valid or has expired. Get a new one from Settings in the PHANET admin site.";
   await prisma.verification.delete({ where: { id: row.id } });
   if ((await loadGrants(row.value)).length === 0) return "This account doesn't have admin access.";
 
@@ -79,7 +79,7 @@ export async function linkFromWhatsApp(waId: string, text: string): Promise<stri
     prisma.whatsAppContact.update({ where: { waId }, data: { userId: row.value, linkedAt: new Date() } }),
   ]);
   await logAudit({ actorId: row.value, action: "whatsapp_link.create", subject: "User", subjectId: row.value });
-  return `✅ Linked for ${LINK_DAYS} days. Start a message with */ask* to look up PHANET data, e.g. _/ask how many people registered for the next camp?_ Follow-ups don't need /ask; send */done* to go back to Elim.\n\nAnswers are read-only and follow your admin access. Unlink any time from Ask on the admin site.`;
+  return `✅ Linked for ${LINK_DAYS} days. Start a message with */ask* to look up PHANET data, e.g. _/ask how many people registered for the next camp?_ Follow-ups don't need /ask; send */done* to go back to Elim.\n\nAnswers are read-only and follow your admin access. Unlink any time from Settings on the admin site.`;
 }
 
 /** The live Ask session's turns for `waId`, or null. */
@@ -141,12 +141,12 @@ export async function askFromWhatsApp(
   text: string,
 ): Promise<string> {
   if (!contact.userId) {
-    return "Admin questions only work from a linked number. Open Ask in the PHANET admin site and choose \"Use on WhatsApp\".";
+    return "Admin questions only work from a linked number. Open Settings in the PHANET admin site and choose \"Use on WhatsApp\".";
   }
   if (!contact.linkedAt || linkExpiresAt(contact.linkedAt) < new Date()) {
     await endAskSession(contact.waId);
     await prisma.whatsAppContact.update({ where: { waId: contact.waId }, data: { userId: null, linkedAt: null } });
-    return `Your WhatsApp link has expired (links last ${LINK_DAYS} days). Link again from Ask in the PHANET admin site.`;
+    return `Your WhatsApp link has expired (links last ${LINK_DAYS} days). Link again from Settings in the PHANET admin site.`;
   }
   const grants = await loadGrants(contact.userId);
   if (grants.length === 0) {
