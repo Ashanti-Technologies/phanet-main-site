@@ -22,6 +22,11 @@ export const furthest = (a: RegistrationStep, b: RegistrationStep) =>
 export const REMIND_AFTER_MS = 24 * 3600_000;
 export const REMIND_GAP_MS = 3 * 24 * 3600_000;
 export const maxReminders = (emailVerified: boolean) => (emailVerified ? 2 : 1);
+/** An admin can send one now: under the limit, and not reminded in the last day (so "Remind all" twice can't use up both). */
+const ADMIN_REMIND_GAP_MS = 20 * 3600_000;
+export const canRemindNow = (d: { remindersSent: number; lastRemindedAt: Date | null }, emailVerified: boolean) =>
+  d.remindersSent < maxReminders(emailVerified) &&
+  (!d.lastRemindedAt || Date.now() - d.lastRemindedAt.getTime() >= ADMIN_REMIND_GAP_MS);
 
 /** "Monday 28 December": last day to register or change a booking. */
 export const registrationClosesOn = (event: { registrationClosesAt: Date | null; date: Date }) =>
@@ -85,7 +90,7 @@ export async function getRegistrationProgress(eventId: string) {
         lastActiveAt: d.lastActiveAt,
         remindersSent: d.remindersSent,
         lastRemindedAt: d.lastRemindedAt,
-        canRemind: d.remindersSent < maxReminders(d.user.emailVerified),
+        canRemind: canRemindNow(d, d.user.emailVerified),
       };
     });
   return { funnel, inProgress };

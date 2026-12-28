@@ -25,7 +25,7 @@ import { resolveMemberLocation } from "@/lib/member-location";
 import type { LifeStage } from "@/lib/life-stage";
 import { settlePaymentIntent } from "@/lib/payments/settle";
 import { formatMoney } from "@/lib/format";
-import { furthest, maxReminders, sendDraftReminder } from "@/lib/registration-drafts";
+import { canRemindNow, furthest, sendDraftReminder } from "@/lib/registration-drafts";
 import { sendMissingDetailsReminder } from "@/lib/missing-details";
 import type { RegistrationStep } from "@/app/generated/prisma/client";
 import {
@@ -776,16 +776,19 @@ export async function recordEventPayment(
   return { success: true, data: undefined };
 }
 
-/** Admin: send one "finish your registration" reminder now (counts toward the limit). */
+/**
+ * Admin: send one "finish your registration" reminder now (counts toward the limit).
+ * "Remind all" calls this per draft, so it doesn't revalidate (the client refreshes once at the end).
+ */
 export async function sendRegistrationReminder(draftId: string): Promise<Result> {
   const session = await requirePermission("update", "EventRegistration");
   const draft = await prisma.eventRegistrationDraft.findUnique({
     where: { id: String(draftId) },
-    select: { id: true, eventId: true, remindersSent: true, user: { select: { emailVerified: true } } },
+    select: { id: true, eventId: true, remindersSent: true, lastRemindedAt: true, user: { select: { emailVerified: true } } },
   });
   if (!draft) return fail("That registration is no longer in progress.");
-  if (draft.remindersSent >= maxReminders(draft.user.emailVerified)) {
-    return fail("They've already had the maximum number of reminders.");
+  if (!canRemindNow(draft, draft.user.emailVerified)) {
+    return fail("They were reminded in the last day, or have had the maximum number of reminders.");
   }
   const sent = await sendDraftReminder(draft.id, draft.remindersSent, session.user.id);
   if (!sent) return fail("No reminder sent: they've booked, registration has closed, or the reminder wording isn't set up in Messages → Templates.");
@@ -796,7 +799,6 @@ export async function sendRegistrationReminder(draftId: string): Promise<Result>
     actorId: session.user.id,
     meta: { eventId: draft.eventId },
   });
-  revalidatePath(`/admin/content/events/${draft.eventId}`);
   return { success: true, data: undefined };
 }
 

@@ -8,7 +8,9 @@ import { DataTableColumnHeader } from "@/app/components/data-table/data-table-co
 import { columnHelper, facetFilterFn } from "@/app/components/data-table/features";
 import { relTime } from "@/lib/format";
 import type { DraftRow } from "@/lib/registration-drafts";
+import { sendRegistrationReminder } from "@/actions/event-registrations";
 import { DiscardDraftButton, RemindButton } from "./draft-actions";
+import { RemindAll } from "./missing-details-table";
 
 const col = columnHelper<DraftRow>();
 
@@ -98,18 +100,33 @@ export function DraftsTable({
   );
 
   return (
-    <DataTable
-      columns={columns}
-      data={drafts}
-      searchPlaceholder="Search names…"
-      emptyMessage="No one is part-way through the form."
-      filters={[
-        {
-          id: "stepLabel",
-          title: "Reached",
-          options: [...new Set(drafts.map((d) => d.stepLabel))].map((l) => ({ value: l, label: l })),
-        },
-      ]}
-    />
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="max-w-prose text-sm text-muted-foreground">
+          Started but not finished. Reminders go out automatically after a day without activity. Each person gets at
+          most two (one if they never opened their sign-in email).
+        </p>
+        {canManage && (
+          <RemindAll
+            ids={drafts.filter((d) => d.canRemind).map((d) => d.id)}
+            send={sendRegistrationReminder}
+            description="Each gets an email, and an SMS if we have their number, asking them to finish registering. It counts toward their limit. Anyone reminded in the last day, or already at the limit, is skipped."
+          />
+        )}
+      </div>
+      <DataTable
+        columns={columns}
+        data={drafts}
+        searchPlaceholder="Search names…"
+        emptyMessage="No one is part-way through the form."
+        filters={[
+          {
+            id: "stepLabel",
+            title: "Reached",
+            options: [...new Set(drafts.map((d) => d.stepLabel))].map((l) => ({ value: l, label: l })),
+          },
+        ]}
+      />
+    </>
   );
 }

@@ -111,9 +111,6 @@ export function RegistrationsPanel({
           </TabsContent>
         )}
         <TabsContent value="in-progress" className="space-y-3">
-          <p className="text-sm text-muted-foreground">
-            Started but not finished. Reminders go out automatically after a day without activity.
-          </p>
           <DraftsTable eventId={eventId} drafts={drafts} canManage={canManage} showContact={showContact} />
         </TabsContent>
         {pending.length > 0 && (

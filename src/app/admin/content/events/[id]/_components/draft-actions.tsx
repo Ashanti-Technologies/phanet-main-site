@@ -20,7 +20,7 @@ export function RemindButton({ draftId, disabled }: { draftId: string; disabled?
         variant="outline"
         size="sm"
         disabled={disabled || isPending}
-        title={disabled ? "Reminder limit reached" : undefined}
+        title={disabled ? "Reminded in the last day, or reminder limit reached" : undefined}
         onClick={() =>
           startTransition(async () => {
             const res = await sendRegistrationReminder(draftId);

@@ -122,7 +122,13 @@ export function MissingDetailsTable({
           Booked, but with required details missing or an arrival date we corrected. A reminder lists what each person
           needs to fill in, by email and SMS. WhatsApp opens a chat from your own phone.
         </p>
-        {canManage && <RemindAll ids={rows.filter((r) => r.canRemind).map((r) => r.id)} />}
+        {canManage && (
+          <RemindAll
+            ids={rows.filter((r) => r.canRemind).map((r) => r.id)}
+            send={remindMissingDetails}
+            description="Each gets an email and an SMS listing what's missing on their booking. Anyone reminded in the last day is skipped."
+          />
+        )}
       </div>
       <DataTable
         columns={columns}
@@ -166,8 +172,16 @@ function RemindOne({ id, disabled }: { id: string; disabled: boolean }) {
   );
 }
 
-/** Sends one booking at a time, so a long list can't time out and progress is visible. */
-function RemindAll({ ids }: { ids: string[] }) {
+/** Sends one at a time, so a long list can't time out and progress is visible. Also used by the In progress tab. */
+export function RemindAll({
+  ids,
+  send,
+  description,
+}: {
+  ids: string[];
+  send: (id: string) => Promise<{ success: boolean }>;
+  description: string;
+}) {
   const router = useRouter();
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [result, setResult] = useState<string | null>(null);
@@ -179,7 +193,7 @@ function RemindAll({ ids }: { ids: string[] }) {
     setProgress({ done: 0, total: queue.length });
     try {
       for (const [i, id] of queue.entries()) {
-        const res = await remindMissingDetails(id);
+        const res = await send(id);
         if (res.success) sent++;
         setProgress({ done: i + 1, total: queue.length });
       }
@@ -210,10 +224,7 @@ function RemindAll({ ids }: { ids: string[] }) {
             <AlertDialogTitle>
               Remind {ids.length} {ids.length === 1 ? "person" : "people"}?
             </AlertDialogTitle>
-            <AlertDialogDescription>
-              Each gets an email and an SMS listing what&apos;s missing on their booking. Anyone reminded in the last day is
-              skipped.
-            </AlertDialogDescription>
+            <AlertDialogDescription>{description}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>

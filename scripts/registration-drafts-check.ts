@@ -15,7 +15,7 @@ if (!/@(localhost|127\.0\.0\.1)[:/]/.test(url)) {
 
 async function main() {
   const { prisma } = await import("../src/lib/database");
-  const { getRegistrationProgress, sendDraftReminder } = await import("../src/lib/registration-drafts");
+  const { canRemindNow, getRegistrationProgress, sendDraftReminder } = await import("../src/lib/registration-drafts");
   const { GET } = await import("../src/app/api/cron/registration-reminders/route");
   const cron = async () =>
     (await GET(new Request("http://x", { headers: { authorization: `Bearer ${process.env.CRON_SECRET}` } }))).json();
@@ -82,6 +82,13 @@ async function main() {
     assert.equal(await sentTo(a.id), 2);
     await prisma.eventRegistrationDraft.updateMany({ where: { eventId: event.id }, data: { lastRemindedAt: ago(73 * H) } });
     assert.equal((await cron()).sent, 0);
+
+    // Admin "send now" / "Remind all": under the limit and not reminded in the last day.
+    assert.equal(canRemindNow({ remindersSent: 0, lastRemindedAt: null }, false), true);
+    assert.equal(canRemindNow({ remindersSent: 1, lastRemindedAt: ago(73 * H) }, false), false); // unverified: limit of 1
+    assert.equal(canRemindNow({ remindersSent: 1, lastRemindedAt: ago(1 * H) }, true), false); // just reminded
+    assert.equal(canRemindNow({ remindersSent: 1, lastRemindedAt: ago(21 * H) }, true), true);
+    assert.equal(canRemindNow({ remindersSent: 2, lastRemindedAt: ago(73 * H) }, true), false);
 
     // A stale claim (someone else already sent) sends nothing.
     const dDraft = await prisma.eventRegistrationDraft.findFirstOrThrow({ where: { userId: d.id } });
