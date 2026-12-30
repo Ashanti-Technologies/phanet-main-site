@@ -695,6 +695,10 @@ export async function setAttendeeCheckIn(
   if (!attendee) return fail("That person is no longer on a booking.");
   // Same record the check-in screen writes, so the two always agree.
   const serviceId = await ensureArrival(attendee.event);
+  const before = await prisma.attendance.findFirst({
+    where: { serviceId, memberId: attendee.memberId },
+    select: { checkedInAt: true },
+  });
   if (checkedIn) {
     await saveCheckIns(serviceId, [{ memberId: attendee.memberId }], { method: "MANUAL", userId: session.user.id });
   } else {
@@ -705,6 +709,7 @@ export async function setAttendeeCheckIn(
     subject: "EventAttendee",
     subjectId: attendeeId,
     actorId: session.user.id,
+    meta: { from: before?.checkedInAt.toISOString() ?? null }, // an undo can be put back from here
   });
   revalidatePath(`/admin/content/events/${attendee.eventId}`);
   return { success: true, data: undefined };

@@ -15,7 +15,7 @@ const MIN = 60_000;
 
 async function main() {
   const { prisma } = await import("../src/lib/database");
-  const { arrivalId, ensureArrival, findPeople, loadDesk, newCheckInCode, saveCheckIns, tagUnbooked } = await import("../src/lib/check-in");
+  const { arrivalId, ensureArrival, findPeople, loadDesk, newCheckInCode, personCheckIns, saveCheckIns, tagUnbooked } = await import("../src/lib/check-in");
   const { getEventAttendeeRows } = await import("../src/lib/event-registration");
   const { mergeMembers } = await import("../src/lib/member-merge");
   const { lookupForSelfCheckIn, selfCheckIn } = await import("../src/actions/self-check-in");
@@ -87,7 +87,7 @@ async function main() {
     assert.ok(row!.createdAt.getTime() - row!.checkedInAt.getTime() > 10 * MIN, "saved time still shows it was late");
 
     // A bad entry never blocks the rest of a phone's unsaved list.
-    const mixed = await saveCheckIns(session.id, [{ memberId: "gone" }, { memberId: child.id }, { memberId: early.id, ago: 25 * 60 * MIN }], by(ama.id));
+    const mixed = await saveCheckIns(session.id, [{ memberId: "gone" }, { memberId: child.id }, { memberId: early.id, ago: 8 * 24 * 60 * MIN }], by(ama.id));
     assert.deepEqual(mixed, { saved: [child.id], skipped: ["gone", early.id] });
 
     // Walk-in: arrives, then is on the list (and findable by phone) at the next session.
@@ -101,6 +101,14 @@ async function main() {
     assert.equal(desk.people[1].phoneEnd, n.slice(-3));
     assert.ok(!JSON.stringify(desk).includes(n), "full phone numbers never reach the screen");
     assert.equal(desk.checks.find((c) => c.memberId === mum.id)?.by, "Ama Usher");
+    // Earlier check-ins stay in view from any session, and can be narrowed to one.
+    assert.deepEqual(new Set(desk.list.map((c) => c.serviceId)), new Set([ids[0], session.id]));
+    assert.equal(desk.listTotal, await prisma.attendance.count({ where: { service: { eventId: event.id } } }));
+    const arrivalsOnly = (await loadDesk(session.id, ids[0]))!;
+    assert.deepEqual(arrivalsOnly.list.map((c) => c.name), ["Abena Walker", "Kwame Early"], "newest first");
+    assert.deepEqual(arrivalsOnly.checks, desk.checks, "the filter doesn't change who's in now");
+    const mine = await personCheckIns(event.id, walkIn.id);
+    assert.deepEqual(mine.map((c) => [c.title.split(" · ").at(-1), !!c.at]), [["Arrival", true], ["Now", false]], "sessions that haven't opened are left out");
     assert.equal((await findPeople(event.id, { phone: `055${n}` }))[0].id, walkIn.id);
     assert.equal(await prisma.eventAttendee.count({ where: { memberId: walkIn.id } }), 0, "no booking was made");
 

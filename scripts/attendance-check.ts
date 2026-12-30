@@ -1,6 +1,6 @@
 // Self-check for check-in windows and attendance analytics. Run: pnpm tsx scripts/attendance-check.ts
 import assert from "node:assert/strict";
-import { arrivalOpen, correctedTime, isEarly, lastTimeAt, nextSession, openSessions } from "../src/lib/check-in-window";
+import { arrivalOpen, correctedTime, isEarly, lastTimeAt, nextSession, openSessions, startedTime } from "../src/lib/check-in-window";
 import {
   arrivalCurve, arrivalsByDay, headline, lastDaySeen, plannedDays, returning, saidTheydCome, saidVsArrived, seenBy, sessionRow,
   type AttendancePerson, type AttendanceSession, type Check,
@@ -48,6 +48,11 @@ assert.equal(isEarly({ date: "2026-12-30T15:00:00.000Z", isArrival: false }, d("
 assert.equal(lastTimeAt("21:40", d("2027-01-01T00:20"))?.toISOString(), "2026-12-31T21:40:00.000Z");
 assert.equal(lastTimeAt("00:10", d("2027-01-01T00:20"))?.toISOString(), "2027-01-01T00:10:00.000Z");
 assert.equal(lastTimeAt("9:5", d("2027-01-01T00:20")), null);
+
+// A session's real start, typed two days later, lands on the session's own day.
+assert.equal(startedTime("15:20", d("2026-12-30T15:00"), d("2027-01-01T18:00"))?.toISOString(), "2026-12-30T15:20:00.000Z");
+assert.equal(startedTime("14:50", d("2026-12-30T15:00"), d("2027-01-01T18:00"))?.toISOString(), "2026-12-30T14:50:00.000Z");
+assert.equal(startedTime("00:10", d("2026-12-31T21:30"), d("2027-01-02T09:00"))?.toISOString(), "2027-01-01T00:10:00.000Z");
 
 // Correcting a check-in: the day before is fine, the future and typos aren't.
 const fix = (v: string) => correctedTime(v, camp.date, d("2026-12-30T08:00"))?.toISOString() ?? null;

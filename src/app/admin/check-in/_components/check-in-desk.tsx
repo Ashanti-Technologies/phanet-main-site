@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, CloudOff, Loader2, Pencil, Search, UserPlus, Users } from "lucide-react";
 import { searchMembersForCheckIn } from "@/actions/attendance";
-import { checkInPeople, getDesk, setCheckInTime, undoCheckIn } from "@/actions/check-in";
+import { checkInPeople, getDesk } from "@/actions/check-in";
 import type { Desk } from "@/lib/check-in";
-import { clock, dayLabel, isEarly, lastTimeAt } from "@/lib/check-in-window";
+import { clock, correctedTime, dayLabel, isEarly, sessionEnd } from "@/lib/check-in-window";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/app/components/ui/badge";
 import { Button } from "@/app/components/ui/button";
@@ -16,21 +16,26 @@ import { Switch } from "@/app/components/animate-ui/components/radix/switch";
 import { TONE_TEXT } from "@/app/admin/_components/status-badge";
 import { AddPerson } from "./add-person";
 import { EarlyCheckIn } from "./early-check-in";
+import { EditAttendance } from "./edit-attendance";
 import { SessionFacts } from "./session-facts";
 import { addTaps, removeTaps, unsaved, useUnsaved, type Tap } from "./unsaved";
 
 type Person = Desk["people"][number];
 type Props = {
+  eventId: string;
   eventTitle: string;
   arrivalId: string;
   /** ISO start of the event */
   eventDate: string;
-  sessions: { id: string; label: string; title: string; date: string }[];
+  sessions: { id: string; label: string; title: string; date: string; endsAt: string | null }[];
   initialSession: string;
   initialDesk: Desk;
 };
 
 const REFRESH_MS = 20_000;
+const ALL = "all";
+/** "Tue 29 Dec, 16:30", or only the time when it's today. */
+const when = (at: string) => `${dayLabel(at) === dayLabel(new Date()) ? "" : `${dayLabel(at)}, `}${clock(at)}`;
 /** Matching bookings drawn at once; typing more narrows it. */
 const SHOWN = 30;
 const AGE: Record<string, string> = { TEEN: "Teen", CHILD: "Child", INFANT: "Infant" };
@@ -51,30 +56,42 @@ function matcher(q: string) {
  * phone until saved. Talks to the server only through actions: router.refresh() without a
  * connection would replace the page with the browser's offline screen.
  */
-export function CheckInDesk({ eventTitle, arrivalId, eventDate, sessions, initialSession, initialDesk }: Props) {
+export function CheckInDesk({ eventId, eventTitle, arrivalId, eventDate, sessions, initialSession, initialDesk }: Props) {
   const [sessionId, setSessionId] = useState(initialSession);
   const [desk, setDesk] = useState<Desk | null>(initialDesk);
   const [q, setQ] = useState("");
   const [offline, setOffline] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [paper, setPaper] = useState(false);
-  const [paperTime, setPaperTime] = useState("");
+  /** Suggested time for a session that's over, so entering it later doesn't record today. */
+  const pastStart = (id: string) => {
+    const s = sessions.find((x) => x.id === id);
+    if (!s) return null;
+    const over = sessionEnd({ date: new Date(s.date), endsAt: s.endsAt ? new Date(s.endsAt) : null }) < new Date();
+    return over ? s.date.slice(0, 16) : null;
+  };
+  const [paper, setPaper] = useState(() => !!pastStart(initialSession));
+  const [paperTime, setPaperTime] = useState(() => pastStart(initialSession) ?? "");
+  /** Which check-ins the list shows: everyone's, or one session's. */
+  const [filter, setFilter] = useState(ALL);
+  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
   const [adding, setAdding] = useState(false);
   /** What to do if they say yes to checking in early; asked once per session. */
   const [early, setEarly] = useState<{ go: () => void } | null>(null);
   const earlyOk = useRef(new Set<string>());
   const queue = useUnsaved();
   const viewing = useRef(sessionId);
+  const listing = useRef(ALL);
   const saving = useRef(false);
   const searchBox = useRef<HTMLInputElement>(null);
   const isArrival = sessionId === arrivalId;
 
   const refresh = useCallback(async () => {
     const id = viewing.current;
+    const list = listing.current;
     try {
-      const res = await getDesk(id);
+      const res = await getDesk(id, list === ALL ? null : list);
       setOffline(false);
-      if (viewing.current !== id) return; // they switched session meanwhile
+      if (viewing.current !== id || listing.current !== list) return; // they switched meanwhile
       if (res?.success) setDesk(res.data);
       else if (res) setNotice(res.error);
     } catch {
@@ -98,7 +115,7 @@ export function CheckInDesk({ eventTitle, arrivalId, eventDate, sessions, initia
         const lost = res.success ? batch.filter((t) => res.data.skipped.includes(t.memberId)) : batch;
         if (lost.length) {
           setNotice(
-            `Couldn't check in ${lost.map((t) => t.name).join(", ")}${res.success ? " (more than a day ago, or no longer in our records)" : `: ${res.error}`}`,
+            `Couldn't check in ${lost.map((t) => t.name).join(", ")}${res.success ? " (more than a week ago, or no longer in our records)" : `: ${res.error}`}`,
           );
         }
         setOffline(false);
@@ -134,11 +151,19 @@ export function CheckInDesk({ eventTitle, arrivalId, eventDate, sessions, initia
     setSessionId(id);
     setDesk(null);
     setNotice(null);
+    setPaper(!!pastStart(id));
+    setPaperTime(pastStart(id) ?? "");
     window.history.replaceState(null, "", `${window.location.pathname}?session=${id}`);
     void refresh();
   }
 
-  const paperAt = paper ? lastTimeAt(paperTime, new Date()) : null;
+  function showOnly(id: string) {
+    listing.current = id;
+    setFilter(id);
+    void refresh();
+  }
+
+  const paperAt = paper ? correctedTime(paperTime, new Date(eventDate), new Date()) : null;
   const needsTime = paper && !paperAt;
 
   const session = sessions.find((s) => s.id === sessionId);
@@ -151,39 +176,13 @@ export function CheckInDesk({ eventTitle, arrivalId, eventDate, sessions, initia
   }
 
   function checkIn(people: { id: string; name: string }[]) {
-    if (needsTime) return setNotice("Enter the time from the paper sheet first.");
+    if (needsTime) return setNotice("Enter when they came first, at the bottom of this page. It must have already passed.");
     unlessEarly(() => {
       setNotice(null);
-      const at = paper ? lastTimeAt(paperTime, new Date())!.getTime() : Date.now();
+      const at = paperAt?.getTime() ?? Date.now();
       addTaps(people.map((p) => ({ serviceId: sessionId, memberId: p.id, name: p.name, at })));
       void flush();
     });
-  }
-
-  async function undo(person: { id: string; name: string }) {
-    try {
-      const res = await undoCheckIn(sessionId, person.id);
-      if (res && !res.success) setNotice(res.error);
-      await refresh();
-    } catch {
-      setOffline(true);
-      setNotice(`No connection, so ${person.name} is still checked in. Try again in a moment.`);
-    }
-  }
-
-  /** Saves a corrected time; true when saved. */
-  async function changeTime(person: { id: string; name: string }, time: string) {
-    try {
-      const res = await setCheckInTime(sessionId, person.id, time);
-      if (!res) return false;
-      setNotice(res.success ? null : `${person.name}: ${res.error}`);
-      await refresh();
-      return res.success;
-    } catch {
-      setOffline(true);
-      setNotice(`No connection, so ${person.name}'s time hasn't changed. Try again in a moment.`);
-      return false;
-    }
   }
 
   const checks = useMemo(() => new Map(desk?.checks.map((c) => [c.memberId, c])), [desk]);
@@ -196,15 +195,7 @@ export function CheckInDesk({ eventTitle, arrivalId, eventDate, sessions, initia
   // One group per booking, so a family comes up together whoever's name was typed.
   const query = q.trim();
   const groups = useMemo(() => {
-    if (!desk) return [];
-    if (query.length < 2) {
-      // Nothing typed: the latest check-ins, newest first.
-      const byId = new Map(desk.people.map((p) => [p.id, p]));
-      return [...desk.checks]
-        .sort((a, b) => b.at.localeCompare(a.at))
-        .slice(0, 10)
-        .flatMap((c) => (byId.has(c.memberId) ? [[byId.get(c.memberId)!]] : []));
-    }
+    if (!desk || query.length < 2) return [];
     const matches = matcher(query);
     const keys = new Set(desk.people.filter(matches).map((p) => p.booking ?? p.id));
     const found = new Map<string, Person[]>();
@@ -247,7 +238,8 @@ export function CheckInDesk({ eventTitle, arrivalId, eventDate, sessions, initia
         <p aria-live="polite">
           <span className="font-mono text-lg font-semibold tabular-nums">{total}</span>{" "}
           <span className="text-muted-foreground">
-            checked in{isArrival && booked > 0 ? ` · ${booked} booked to come in person` : ""}
+            checked in {isArrival ? "on arrival" : `to ${session?.title}`}
+            {isArrival && booked > 0 ? ` · ${booked} booked to come in person` : ""}
           </span>
         </p>
         {(queue.length > 0 || offline) && (
@@ -285,7 +277,7 @@ export function CheckInDesk({ eventTitle, arrivalId, eventDate, sessions, initia
 
       {/* Out of the way while someone is being looked up. */}
       {!isArrival && desk && query.length < 2 && (
-        <SessionFacts key={sessionId} serviceId={sessionId} startedAt={desk.startedAt} headcount={desk.headcount} onSaved={refresh} />
+        <SessionFacts key={sessionId} serviceId={sessionId} date={starts} startedAt={desk.startedAt} headcount={desk.headcount} onSaved={refresh} />
       )}
 
       {!desk ? (
@@ -294,16 +286,27 @@ export function CheckInDesk({ eventTitle, arrivalId, eventDate, sessions, initia
         </p>
       ) : (
         <>
-          {query.length < 2 && (
-            <p className="text-sm text-muted-foreground">
-              {groups.length ? "Latest check-ins" : "No one yet. Search for a name to check them in."}
+          {paper && (
+            <p className="text-sm font-medium">
+              {paperAt
+                ? `Check-ins will be recorded as ${dayLabel(paperAt)}, ${clock(paperAt)}. You can change this at the bottom of the page.`
+                : "Enter when they came at the bottom of the page."}
             </p>
+          )}
+          {query.length < 2 && (
+            <CheckInList
+              desk={desk}
+              filter={filter}
+              options={[{ id: arrivalId, label: "Arrival" }, ...sessions]}
+              onFilter={showOnly}
+              onEdit={setEditing}
+            />
           )}
           <ul className="space-y-3">
             {groups.slice(0, SHOWN).map((group) => {
               const left = group.filter((p) => !isIn(p.id) && !p.online);
               return (
-                <li key={group[0].booking && query.length >= 2 ? group[0].booking : group[0].id} className="overflow-hidden rounded-xl border bg-card">
+                <li key={group[0].booking ?? group[0].id} className="overflow-hidden rounded-xl border bg-card">
                   <ul className="divide-y">
                     {group.map((p) => (
                       <PersonRow
@@ -313,13 +316,12 @@ export function CheckInDesk({ eventTitle, arrivalId, eventDate, sessions, initia
                         tap={waiting.get(p.id)}
                         offline={offline}
                         onCheckIn={() => checkIn([p])}
-                        onUndo={() => undo(p)}
-                        onChangeTime={(time) => changeTime(p, time)}
+                        onEdit={() => setEditing({ id: p.id, name: p.name })}
                       />
                     ))}
                   </ul>
                   {/* Arrival only: at a session, ticking the whole family would mark people who stayed in their rooms. */}
-                  {isArrival && query.length >= 2 && left.length > 1 && (
+                  {isArrival && left.length > 1 && (
                     <button
                       type="button"
                       onClick={() => checkIn(left)}
@@ -354,15 +356,20 @@ export function CheckInDesk({ eventTitle, arrivalId, eventDate, sessions, initia
       <div className="space-y-3 rounded-xl border p-4">
         <div className="flex items-center justify-between gap-4">
           <Label htmlFor="paper" className="flex-col items-start gap-0.5">
-            Entering from a paper sheet
-            <span className="text-xs font-normal text-muted-foreground">Uses the time written down instead of now.</span>
+            They came earlier
+            <span className="text-xs font-normal text-muted-foreground">
+              For paper sheets and past sessions. Uses the time you enter instead of now.
+            </span>
           </Label>
-          <Switch id="paper" checked={paper} onCheckedChange={(v) => setPaper(v === true)} />
+          <Switch id="paper" checked={paper} onCheckedChange={(v) => {
+              setPaper(v === true);
+              if (v === true && !paperTime) setPaperTime(new Date().toISOString().slice(0, 16));
+            }} />
         </div>
         {paper && (
-          <div className="flex items-center gap-3">
+          <div className="space-y-1.5">
             <Label htmlFor="paper-time">Time they came</Label>
-            <Input id="paper-time" type="time" value={paperTime} onChange={(e) => setPaperTime(e.target.value)} className="w-36" />
+            <Input id="paper-time" type="datetime-local" value={paperTime} onChange={(e) => setPaperTime(e.target.value)} className="h-11" />
           </div>
         )}
       </div>
@@ -379,6 +386,17 @@ export function CheckInDesk({ eventTitle, arrivalId, eventDate, sessions, initia
           setEarly(null);
         }}
       />
+
+      {editing && (
+        <EditAttendance
+          eventId={eventId}
+          person={editing}
+          onClose={(changed) => {
+            setEditing(null);
+            if (changed) void refresh();
+          }}
+        />
+      )}
 
       {adding && (
         <AddPerson
@@ -400,26 +418,92 @@ export function CheckInDesk({ eventTitle, arrivalId, eventDate, sessions, initia
   );
 }
 
+/** Who's been checked in, across the event or for one session. */
+function CheckInList({
+  desk,
+  filter,
+  options,
+  onFilter,
+  onEdit,
+}: {
+  desk: Desk;
+  filter: string;
+  options: { id: string; label: string }[];
+  onFilter: (id: string) => void;
+  onEdit: (person: { id: string; name: string }) => void;
+}) {
+  const loaded = (desk.listFor ?? ALL) === filter;
+  const labels = new Map(options.map((o) => [o.id, o.label]));
+  return (
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-medium">
+          Checked in{loaded && <span className="font-normal text-muted-foreground"> · {desk.listTotal}</span>}
+        </h2>
+        <Select value={filter} onValueChange={onFilter}>
+          <SelectTrigger aria-label="Show check-ins for" className="h-11 w-full sm:w-72">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL}>Arrival and all sessions</SelectItem>
+            {options.map((o) => (
+              <SelectItem key={o.id} value={o.id}>
+                {o.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      {!loaded ? (
+        <p className="py-6 text-center text-sm text-muted-foreground">Loading…</p>
+      ) : desk.list.length === 0 ? (
+        <p className="py-6 text-center text-sm text-muted-foreground">No check-ins yet. Search for a name to check them in.</p>
+      ) : (
+        <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+          {desk.list.map((c) => (
+            <li key={`${c.serviceId}|${c.memberId}`} className="flex min-h-16 items-center gap-3 px-4 py-2.5">
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium">{c.name}</p>
+                <p className="text-sm text-muted-foreground">
+                  {when(c.at)} · by {c.by}
+                </p>
+                {filter === ALL && <p className="truncate text-sm text-muted-foreground">{labels.get(c.serviceId) ?? "Another session"}</p>}
+              </div>
+              <EditButton name={c.name} onClick={() => onEdit({ id: c.memberId, name: c.name })} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {loaded && desk.listTotal > desk.list.length && (
+        <p className="text-center text-sm text-muted-foreground">
+          Showing the latest {desk.list.length}. Search for a name to find anyone else.
+        </p>
+      )}
+    </section>
+  );
+}
+
+const EditButton = ({ name, onClick }: { name: string; onClick: () => void }) => (
+  <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0" aria-label={`Edit check-ins for ${name}`} onClick={onClick}>
+    <Pencil className="h-4 w-4" aria-hidden />
+  </Button>
+);
+
 function PersonRow({
   person,
   check,
   tap,
   offline,
   onCheckIn,
-  onUndo,
-  onChangeTime,
+  onEdit,
 }: {
   person: Person;
   check?: Desk["checks"][number];
   tap?: Tap;
   offline: boolean;
   onCheckIn: () => void;
-  onUndo: () => Promise<void>;
-  onChangeTime: (time: string) => Promise<boolean>;
+  onEdit: () => void;
 }) {
-  const [editing, setEditing] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [time, setTime] = useState("");
   const tags = [
     person.knownAs && `“${person.knownAs}”`,
     person.ageGroup && AGE[person.ageGroup],
@@ -427,28 +511,16 @@ function PersonRow({
     !person.booking && "No booking",
   ].filter(Boolean);
   return (
-    <li className="flex min-h-16 flex-wrap items-center gap-3 px-4 py-2.5">
+    <li className="flex min-h-16 items-center gap-2 px-4 py-2.5">
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">{person.name}</p>
-        <p className="truncate text-sm text-muted-foreground">
-          {check ? `${dayLabel(check.at) === dayLabel(new Date()) ? "" : `${dayLabel(check.at)}, `}${clock(check.at)} · by ${check.by}` : tags.join(" · ")}
-        </p>
+        <p className="truncate text-sm text-muted-foreground">{check ? `${when(check.at)} · by ${check.by}` : tags.join(" · ")}</p>
       </div>
       {person.online && !check && <Badge variant="outline">Booked online</Badge>}
       {check ? (
-        <button
-          type="button"
-          onClick={() => {
-            setTime(check.at.slice(0, 16));
-            setEditing(!editing);
-          }}
-          aria-expanded={editing}
-          aria-label={`${person.name} is checked in. Change the time or undo`}
-          className={cn("flex min-h-11 items-center gap-1.5 px-2 text-sm font-medium", TONE_TEXT.success)}
-        >
+        <span className={cn("flex items-center gap-1.5 px-2 text-sm font-medium", TONE_TEXT.success)}>
           <Check className="h-5 w-5" aria-hidden /> In
-          <Pencil className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
-        </button>
+        </span>
       ) : tap ? (
         <span className={cn("px-2 text-sm font-medium", offline ? TONE_TEXT.warning : "text-muted-foreground")}>
           {offline ? "Not saved yet" : "Saving…"}
@@ -458,43 +530,7 @@ function PersonRow({
           Check in
         </Button>
       )}
-      {check && editing && (
-        <form
-          className="flex basis-full flex-wrap items-center gap-2"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setBusy(true);
-            if (await onChangeTime(time)) setEditing(false);
-            setBusy(false);
-          }}
-        >
-          <Input
-            type="datetime-local"
-            aria-label={`When ${person.name} came`}
-            value={time}
-            onChange={(e) => setTime(e.target.value)}
-            required
-            className="h-11 w-full sm:w-auto sm:flex-1"
-          />
-          <Button type="submit" className="h-11 flex-1 sm:flex-none" disabled={busy}>
-            Save time
-          </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            className="h-11"
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              await onUndo();
-              setBusy(false);
-              setEditing(false);
-            }}
-          >
-            Undo check-in
-          </Button>
-        </form>
-      )}
+      <EditButton name={person.name} onClick={onEdit} />
     </li>
   );
 }

@@ -37,12 +37,14 @@ export default async function CheckInDeskPage({ params, searchParams }: Props) {
 
   return (
     <CheckInDesk
+      eventId={event.id}
       eventTitle={event.title}
       arrivalId={arrival}
       eventDate={event.date.toISOString()}
       sessions={event.sessions.map((s) => ({
         id: s.id,
         date: s.date.toISOString(),
+        endsAt: s.endsAt?.toISOString() ?? null,
         title: s.title,
         label: `${dayLabel(s.date)}, ${clock(s.date)} · ${s.title}`,
       }))}

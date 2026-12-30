@@ -6,7 +6,7 @@
 import { randomInt } from "node:crypto";
 import { Prisma, type AgeGroup, type AttendanceMethod } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/database";
-import { MAX_LATE_MS } from "@/lib/check-in-window";
+import { MAX_LATE_MS, clock, dayLabel, sessionWindow } from "@/lib/check-in-window";
 import { maskName } from "@/lib/event-registration";
 
 export const arrivalId = (eventId: string) => `arrival_${eventId}`;
@@ -49,7 +49,7 @@ export type CheckInItem = {
 /**
  * Check people in. One row per person: the earliest time wins whoever saves first, so a tap made
  * offline still counts when it arrives late. Skips (never throws for) people who no longer exist
- * and taps older than a day, or one bad entry would block a phone's whole unsaved list.
+ * and taps older than MAX_LATE_MS, or one bad entry would block a phone's whole unsaved list.
  */
 export async function saveCheckIns(
   serviceId: string,
@@ -104,11 +104,15 @@ export async function tagUnbooked(event: { id: string; title: string }, memberId
 
 const last3 = (phone: string | null) => (phone ?? "").replace(/\D/g, "").slice(-3);
 
+/** Rows in the check-in screen's list; the Attendance tab has everyone. */
+const LISTED = 100;
+
 /**
  * Everything the check-in screen shows for one session: everyone booked, everyone already seen at
  * this event without a booking, and who is checked in. No payments, and only the last 3 phone digits.
+ * `list` is the latest check-ins across the whole event, or for just the session in `listFor`.
  */
-export async function loadDesk(serviceId: string) {
+export async function loadDesk(serviceId: string, listFor: string | null = null) {
   const service = await prisma.service.findUnique({
     where: { id: serviceId },
     select: { id: true, eventId: true, isArrival: true, startedAt: true, headcount: true },
@@ -116,7 +120,8 @@ export async function loadDesk(serviceId: string) {
   if (!service?.eventId) return null;
   const { eventId } = service;
   const member = { select: { id: true, fullName: true, preferredName: true, phone: true } } as const;
-  const [attendees, unbooked, checks] = await Promise.all([
+  const listed = { service: { eventId, ...(listFor ? { id: listFor } : {}) } };
+  const [attendees, unbooked, checks, list, listTotal] = await Promise.all([
     prisma.eventAttendee.findMany({
       where: { eventId, registration: { status: BOOKED } },
       select: { registrationId: true, ageGroup: true, attendance: true, member },
@@ -132,12 +137,24 @@ export async function loadDesk(serviceId: string) {
       where: { serviceId },
       select: { memberId: true, checkedInAt: true, method: true, checkedInById: true },
     }),
+    prisma.attendance.findMany({
+      where: listed,
+      orderBy: { checkedInAt: "desc" },
+      take: LISTED,
+      select: { memberId: true, serviceId: true, checkedInAt: true, method: true, checkedInById: true, member: { select: { fullName: true } } },
+    }),
+    prisma.attendance.count({ where: listed }),
   ]);
   const staff = await prisma.user.findMany({
-    where: { id: { in: [...new Set(checks.flatMap((c) => c.checkedInById ?? []))] } },
+    where: { id: { in: [...new Set([...checks, ...list].flatMap((c) => c.checkedInById ?? []))] } },
     select: { id: true, name: true },
   });
   const names = new Map(staff.map((u) => [u.id, u.name]));
+  const seen = (c: Pick<(typeof checks)[number], "memberId" | "checkedInAt" | "method" | "checkedInById">) => ({
+    memberId: c.memberId,
+    at: c.checkedInAt.toISOString(),
+    by: c.method === "SELF" ? "themselves" : (names.get(c.checkedInById ?? "") ?? "staff"),
+  });
   const person = (m: (typeof unbooked)[number]) => ({
     id: m.id,
     name: m.fullName,
@@ -156,15 +173,43 @@ export async function loadDesk(serviceId: string) {
       })),
       ...unbooked.map((m) => ({ ...person(m), booking: null, ageGroup: null, online: false })),
     ].sort((a, b) => a.name.localeCompare(b.name)),
-    checks: checks.map((c) => ({
-      memberId: c.memberId,
-      at: c.checkedInAt.toISOString(),
-      by: c.method === "SELF" ? "themselves" : (names.get(c.checkedInById ?? "") ?? "staff"),
-    })),
+    checks: checks.map(seen),
+    listFor,
+    list: list.map((c) => ({ ...seen(c), serviceId: c.serviceId, name: c.member.fullName })),
+    listTotal,
   };
 }
 
 export type Desk = NonNullable<Awaited<ReturnType<typeof loadDesk>>>;
+
+/** One person's arrival and every session that has opened, checked in or not, for correcting them. */
+export async function personCheckIns(eventId: string, memberId: string) {
+  const sessions = await prisma.service.findMany({
+    where: { eventId },
+    orderBy: [{ isArrival: "desc" }, { date: "asc" }],
+    select: {
+      id: true,
+      title: true,
+      isArrival: true,
+      date: true,
+      endsAt: true,
+      attendance: { where: { memberId }, select: { checkedInAt: true } },
+    },
+  });
+  const now = new Date();
+  const real = sessions.filter((s) => !s.isArrival);
+  return sessions
+    .filter((s) => s.isArrival || s.attendance.length || sessionWindow(s, real).opens <= now)
+    .map((s) => ({
+      serviceId: s.id,
+      title: s.isArrival ? "Arrival" : `${dayLabel(s.date)}, ${clock(s.date)} · ${s.title}`,
+      /** What to suggest when adding one; arrival has no set time */
+      startsAt: s.isArrival || s.date > now ? null : s.date.toISOString(),
+      at: (s.attendance[0]?.checkedInAt.toISOString() ?? null) as string | null,
+    }));
+}
+
+export type PersonCheckIn = Awaited<ReturnType<typeof personCheckIns>>[number];
 
 /**
  * Who someone at the self check-in page may check in: everyone on the bookings that carry their

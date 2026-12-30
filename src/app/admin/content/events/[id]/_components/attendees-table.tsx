@@ -9,7 +9,17 @@ import { DataTable } from "@/app/components/data-table/data-table";
 import { DataTableColumnHeader } from "@/app/components/data-table/data-table-column-header";
 import { columnHelper, facetFilterFn } from "@/app/components/data-table/features";
 import type { AttendeeRow } from "@/lib/event-registration";
-import { dayLabel, isEarly } from "@/lib/check-in-window";
+import { clock, dayLabel, isEarly } from "@/lib/check-in-window";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/app/components/animate-ui/components/radix/alert-dialog";
 import { EarlyCheckIn } from "@/app/admin/check-in/_components/early-check-in";
 import { TONE_TEXT } from "@/app/admin/_components/status-badge";
 import { DeleteBookingButton, RecordPaymentDialog } from "./payment-actions";
@@ -95,6 +105,7 @@ function CheckInCell({ row }: { row: Row }) {
   const [isPending, startTransition] = useTransition();
   const [checked, setChecked] = useOptimistic(row.checkedIn);
   const [asking, setAsking] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const save = (v: boolean) =>
     startTransition(async () => {
       setChecked(v);
@@ -107,8 +118,9 @@ function CheckInCell({ row }: { row: Row }) {
         checked={checked}
         disabled={isPending}
         onCheckedChange={(v) => {
-          if (v === true && isEarly({ date: row.eventDate, isArrival: true }, new Date())) setAsking(true);
-          else save(v === true);
+          if (v !== true) setRemoving(true); // their arrival time goes with it
+          else if (isEarly({ date: row.eventDate, isArrival: true }, new Date())) setAsking(true);
+          else save(true);
         }}
       />
       <EarlyCheckIn
@@ -121,6 +133,28 @@ function CheckInCell({ row }: { row: Row }) {
           save(true);
         }}
       />
+      <AlertDialog open={removing} onOpenChange={setRemoving}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove {row.name}&apos;s arrival?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {row.checkedInAt && `They're recorded as arriving ${dayLabel(row.checkedInAt)}, ${clock(row.checkedInAt)}. `}
+              That time will be lost. To correct it instead, use Edit on the Attendance tab.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setRemoving(false);
+                save(false);
+              }}
+            >
+              Remove arrival
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

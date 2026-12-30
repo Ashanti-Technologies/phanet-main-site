@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Download, UserCheck } from "lucide-react";
 import type { Event } from "@/app/generated/prisma/client";
+import { ensureArrival } from "@/lib/check-in";
 import { loadAttendance } from "@/lib/attendance-data";
 import { realSessions } from "@/lib/attendance-analytics";
 import { clock, dayLabel } from "@/lib/check-in-window";
@@ -28,6 +29,7 @@ export async function AttendancePanel({
   canSetUp: boolean;
   canExport: boolean;
 }) {
+  if (canCheckIn) await ensureArrival(event); // so an arrival can be added from here
   const { people, names, sessions, checks } = await loadAttendance(event);
   const first = Date.parse(event.date.toISOString().slice(0, 10));
   const last = Date.parse((event.endDate ?? event.date).toISOString().slice(0, 10));
@@ -39,6 +41,8 @@ export async function AttendancePanel({
   const held = realSessions(sessions);
   const at = new Map(checks.map((c) => [`${c.serviceId}|${c.personId}`, c.at]));
   const seen = new Set(checks.map((c) => c.personId));
+  const label = (s: (typeof held)[number]) => `${dayLabel(s.date)}, ${clock(s.date)} · ${s.title}`;
+  const editIn = canCheckIn ? event.id : null;
   const rows = people
     .map(
       (p): AttendanceRow => ({
@@ -49,7 +53,7 @@ export async function AttendancePanel({
         arrivedAt: at.get(`${arrivalId}|${p.id}`) ?? null,
         sessions: held
           .filter((s) => at.has(`${s.id}|${p.id}`))
-          .map((s) => `${dayLabel(s.date)}, ${clock(s.date)} · ${s.title}`),
+          .map(label),
         saidArrival: p.saidArrival,
       }),
     )
@@ -90,7 +94,7 @@ export async function AttendancePanel({
         <TabViews tab="attendance" views={views}>
           {canView && (
             <TabsContent value="checked-in">
-              <CheckedInTable rows={checkedIn} />
+              <CheckedInTable rows={checkedIn} sessions={held.map(label)} editIn={editIn} />
             </TabsContent>
           )}
           {showNotYet && (
@@ -98,7 +102,7 @@ export async function AttendancePanel({
               <p className="max-w-prose text-sm text-muted-foreground">
                 Booked to come in person, with no check-in recorded. They may have come without checking in.
               </p>
-              <NotCheckedInTable rows={notYet} />
+              <NotCheckedInTable rows={notYet} editIn={editIn} />
             </TabsContent>
           )}
           {canSetUp && (

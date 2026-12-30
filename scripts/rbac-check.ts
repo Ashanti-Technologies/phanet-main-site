@@ -195,6 +195,7 @@ const NO_AUDIT = new Set<string>([
   // Reads behind a write permission
   "attendance.searchMembersForCheckIn",
   "check-in.getDesk",
+  "check-in.getPersonCheckIns", // changes go through setCheckInTime/undoCheckIn, which log
   "cms.listFeeFunds",
   "finance.searchMembersForFinance",
   "households.searchMembersForHousehold",

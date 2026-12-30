@@ -8,8 +8,8 @@ const DAY = 86_400_000;
 export const OPENS_BEFORE_MIN = 60;
 /** Sessions saved without an end time are treated as this long. */
 const DEFAULT_LENGTH_MIN = 180;
-/** A saved tap may be this old (weak signal, paper sheets). */
-export const MAX_LATE_MS = DAY;
+/** A saved tap may be this old (weak signal, paper sheets typed up after a few days of camp). */
+export const MAX_LATE_MS = 7 * DAY;
 
 export type SessionTimes = { id: string; date: Date; endsAt: Date | null };
 
@@ -68,7 +68,7 @@ export function isEarly(s: { date: Date | string; isArrival: boolean }, now: Dat
   return now.getTime() < (s.isArrival ? dayStart(start) : start.getTime() - OPENS_BEFORE_MIN * MIN);
 }
 
-/** "21:40" on a paper sheet → the last time the clock said that. Null when it isn't a time. */
+/** "21:40" → the last time the clock said that. Null when it isn't a time. */
 export function lastTimeAt(hhmm: string, now: Date): Date | null {
   const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(hhmm);
   if (!m) return null;
@@ -89,6 +89,14 @@ export function correctedTime(value: string, eventDate: Date, now: Date): Date |
   const t = at.getTime();
   return t <= now.getTime() && t >= dayStart(eventDate) - EARLIEST_BEFORE_MS ? at : null;
 }
+
+/** "Session started" typed for a session: that session's day, even when it's entered days later. */
+export const startedTime = (hhmm: string, sessionDate: Date, now: Date) =>
+  lastTimeAt(hhmm, new Date(Math.min(now.getTime(), sessionDate.getTime() + DAY / 2)));
+
+/** Too long after a session to be marking its start as "now". */
+export const isPastStart = (sessionDate: Date | string, now: Date) =>
+  now.getTime() > new Date(sessionDate).getTime() + DAY / 2;
 
 const fmt = (o: Intl.DateTimeFormatOptions) => (d: Date | string) =>
   new Date(d).toLocaleString("en-GB", { ...o, timeZone: "UTC" });

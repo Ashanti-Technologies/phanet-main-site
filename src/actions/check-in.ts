@@ -4,8 +4,17 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/database";
 import { requirePermission } from "@/lib/auth-guard";
 import { logAudit } from "@/lib/audit";
-import { ensureArrival, loadDesk, newCheckInCode, saveCheckIns, tagUnbooked, type Desk } from "@/lib/check-in";
-import { correctedTime, lastTimeAt } from "@/lib/check-in-window";
+import {
+  ensureArrival,
+  loadDesk,
+  newCheckInCode,
+  personCheckIns,
+  saveCheckIns,
+  tagUnbooked,
+  type Desk,
+  type PersonCheckIn,
+} from "@/lib/check-in";
+import { correctedTime, startedTime } from "@/lib/check-in-window";
 import { findMemberByContact } from "@/lib/event-registration";
 import {
   checkInPeopleSchema,
@@ -28,13 +37,13 @@ const GONE = "This session no longer exists. Pick another one.";
 const eventSession = (serviceId: string) =>
   prisma.service.findFirst({
     where: { id: String(serviceId), eventId: { not: null } },
-    select: { id: true, isArrival: true, startedAt: true, headcount: true, event: { select: { id: true, title: true, date: true } } },
+    select: { id: true, date: true, isArrival: true, startedAt: true, headcount: true, event: { select: { id: true, title: true, date: true } } },
   });
 
 /** Polled by the check-in screen, so several people checking in stay in step. */
-export async function getDesk(serviceId: string): Promise<Result<Desk>> {
+export async function getDesk(serviceId: string, listFor: string | null = null): Promise<Result<Desk>> {
   await requirePermission("create", "Attendance");
-  const desk = await loadDesk(String(serviceId));
+  const desk = await loadDesk(String(serviceId), listFor === null ? null : String(listFor));
   return desk ? { success: true, data: desk } : fail(GONE);
 }
 
@@ -54,19 +63,27 @@ export async function undoCheckIn(serviceId: string, memberId: string): Promise<
   const session = await requirePermission("create", "Attendance");
   const service = await eventSession(serviceId);
   if (!service) return fail(GONE);
-  await prisma.attendance.deleteMany({ where: { serviceId: service.id, memberId: String(memberId) } });
+  const where = { serviceId: service.id, memberId: String(memberId) };
+  const before = await prisma.attendance.findFirst({ where, select: { checkedInAt: true } });
+  await prisma.attendance.deleteMany({ where });
   await logAudit({
     action: "attendance.delete",
     subject: "Attendance",
     actorId: session.user.id,
-    meta: { memberId: String(memberId), serviceId: service.id },
+    meta: { ...where, from: before?.checkedInAt.toISOString() ?? null },
   });
   return { success: true, data: undefined };
 }
 
+/** One person's arrival and sessions so far, for the edit dialog. */
+export async function getPersonCheckIns(eventId: string, memberId: string): Promise<Result<PersonCheckIn[]>> {
+  await requirePermission("create", "Attendance");
+  return { success: true, data: await personCheckIns(String(eventId), String(memberId)) };
+}
+
 /**
- * Correct when someone was checked in, e.g. they came the day before. Typed by staff, so it replaces
- * the saved time either way (saveCheckIns only ever moves it earlier).
+ * Correct when someone was checked in (e.g. they came the day before), or add a check-in that was
+ * missed. Typed by staff, so it replaces the saved time either way (saveCheckIns only moves it earlier).
  */
 export async function setCheckInTime(serviceId: string, memberId: string, time: string): Promise<Result> {
   // Whoever can check in can fix their own mistakes.
@@ -75,15 +92,23 @@ export async function setCheckInTime(serviceId: string, memberId: string, time: 
   if (!service) return fail(GONE);
   const at = correctedTime(String(time), service.event!.date, new Date());
   if (!at) return fail("Enter a time that has already passed, no more than two weeks before the event.");
-  const where = { memberId_serviceId: { serviceId: service.id, memberId: String(memberId) } };
-  const before = await prisma.attendance.findUnique({ where, select: { checkedInAt: true } });
-  if (!before) return fail("They're no longer checked in.");
-  await prisma.attendance.update({ where, data: { checkedInAt: at } });
+  const key = { serviceId: service.id, memberId: String(memberId) };
+  const [member, before] = await Promise.all([
+    prisma.member.findUnique({ where: { id: key.memberId }, select: { id: true } }),
+    prisma.attendance.findUnique({ where: { memberId_serviceId: key }, select: { checkedInAt: true } }),
+  ]);
+  if (!member) return fail("They're no longer in our records.");
+  await prisma.attendance.upsert({
+    where: { memberId_serviceId: key },
+    create: { ...key, checkedInAt: at, method: "MANUAL", checkedInById: session.user.id },
+    update: { checkedInAt: at },
+  });
+  await tagUnbooked(service.event!, [key.memberId]);
   await logAudit({
     action: "attendance.update",
     subject: "Attendance",
     actorId: session.user.id,
-    meta: { memberId: String(memberId), serviceId: service.id, from: before.checkedInAt.toISOString(), to: at.toISOString() },
+    meta: { ...key, from: before?.checkedInAt.toISOString() ?? null, to: at.toISOString() },
   });
   return { success: true, data: undefined };
 }
@@ -160,7 +185,9 @@ export async function setHeadcount(input: {
 /** "Session started": the first tap counts. Pass a time ("18:20") to correct it. */
 export async function markStarted(serviceId: string, correctTo?: string): Promise<Result<{ startedAt: string }>> {
   const session = await requirePermission("create", "Attendance");
-  const at = correctTo === undefined ? new Date() : lastTimeAt(String(correctTo), new Date());
+  const target = await eventSession(serviceId);
+  if (!target) return fail(GONE);
+  const at = correctTo === undefined ? new Date() : startedTime(String(correctTo), target.date, new Date());
   if (!at) return fail("Enter a time like 18:20.");
   await prisma.service.updateMany({
     where: {

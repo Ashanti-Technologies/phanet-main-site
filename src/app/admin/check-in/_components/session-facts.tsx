@@ -3,15 +3,15 @@
 import { useState, useTransition } from "react";
 import { Pencil, Play } from "lucide-react";
 import { markStarted, setHeadcount } from "@/actions/check-in";
-import { clock } from "@/lib/check-in-window";
+import { clock, isPastStart } from "@/lib/check-in-window";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
 
-type Props = { serviceId: string; startedAt: string | null; headcount: number | null; onSaved: () => Promise<void> };
+type Props = { serviceId: string; /** ISO planned start */ date: string; startedAt: string | null; headcount: number | null; onSaved: () => Promise<void> };
 
 /** When the session really started, and how many people are in the room (checked in or not). */
-export function SessionFacts({ serviceId, startedAt, headcount, onSaved }: Props) {
+export function SessionFacts({ serviceId, date, startedAt, headcount, onSaved }: Props) {
   const [editingTime, setEditingTime] = useState(false);
   const [time, setTime] = useState("");
   const [editingCount, setEditingCount] = useState(false);
@@ -89,9 +89,9 @@ export function SessionFacts({ serviceId, startedAt, headcount, onSaved }: Props
               <Pencil className="h-3.5 w-3.5 text-muted-foreground" aria-label="Correct the time" />
             </button>
           ) : (
-            <Button variant="outline" className="h-11 w-full" disabled={pending} onClick={() => start()}>
+            <Button variant="outline" className="h-11 w-full" disabled={pending} onClick={() => (isPastStart(date, new Date()) ? setEditingTime(true) : start())}>
               <Play className="mr-1.5 h-4 w-4" />
-              Session has started
+              {isPastStart(date, new Date()) ? "Enter when it started" : "Session has started"}
             </Button>
           )}
         </div>
