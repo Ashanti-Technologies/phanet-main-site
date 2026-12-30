@@ -195,7 +195,7 @@ function SelfCheckInLinks({ eventId, code, published }: Pick<Props, "eventId" | 
     });
 
   return (
-    <Panel title="Self check-in" description="People scan a poster and check themselves in with their phone number or login.">
+    <Panel title="Self check-in" description="People scan a poster and check themselves in with their name, phone number or login.">
       <div className="space-y-5">
         {!code ? (
           <Button onClick={reset} disabled={pending}>

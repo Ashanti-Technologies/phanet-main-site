@@ -7,7 +7,6 @@ import { randomInt } from "node:crypto";
 import { Prisma, type AgeGroup, type AttendanceMethod } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/database";
 import { MAX_LATE_MS, clock, dayLabel, sessionWindow } from "@/lib/check-in-window";
-import { maskName } from "@/lib/event-registration";
 
 export const arrivalId = (eventId: string) => `arrival_${eventId}`;
 
@@ -211,12 +210,43 @@ export async function personCheckIns(eventId: string, memberId: string) {
 
 export type PersonCheckIn = Awaited<ReturnType<typeof personCheckIns>>[number];
 
+const nameWords = (name: string) =>
+  name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
+
+/** "Akosua Mensah Boateng" → "Akosua Mensah B.": enough to pick yourself out of a list. */
+const shortName = (fullName: string) => fullName.trim().replace(/(\s\p{L})\S*$/u, "$1.");
+
+/** Everyone at the event with a name starting with each word typed (3 letters or more), up to 30. */
+async function peopleNamed(eventId: string, typed: string) {
+  const words = nameWords(typed);
+  if (!words.some((w) => w.length >= 3)) return [];
+  // ponytail: reads every name at the event per search; fine for hundreds, move to SQL for many thousands
+  const members = await prisma.member.findMany({
+    where: {
+      OR: [
+        { eventAttendances: { some: { eventId, registration: { status: BOOKED } } } },
+        { attendance: { some: { service: { eventId } } } },
+      ],
+    },
+    orderBy: { fullName: "asc" },
+    select: { id: true, fullName: true, preferredName: true },
+  });
+  return members
+    .filter((m) => {
+      const names = nameWords(`${m.fullName} ${m.preferredName ?? ""}`);
+      return words.every((w) => names.some((n) => n.startsWith(w)));
+    })
+    .slice(0, 30)
+    .map((m) => ({ id: m.id, name: shortName(m.fullName) }));
+}
+
 /**
- * Who someone at the self check-in page may check in: everyone on the bookings that carry their
- * phone number (last 9 digits) or login, plus themselves if they came earlier without a booking.
- * Names are cut short ("Ama M."): anyone with the link and a number can see them.
+ * Who someone at the self check-in page may check in: the people whose name they typed, or everyone
+ * on the bookings that carry their phone number (last 9 digits) or login, plus themselves if they
+ * came earlier without a booking. Surnames are cut short: anyone with the link can see the names.
  */
-export async function findPeople(eventId: string, who: { phone: string } | { userId: string }) {
+export async function findPeople(eventId: string, who: { phone: string } | { name: string } | { userId: string }) {
+  if ("name" in who) return peopleNamed(eventId, who.name);
   let bookings: { id: string }[];
   let unbooked: { id: string }[];
   if ("userId" in who) {
@@ -259,7 +289,7 @@ export async function findPeople(eventId: string, who: { phone: string } | { use
     orderBy: { fullName: "asc" },
     select: { id: true, fullName: true },
   });
-  return people.map((p) => ({ id: p.id, name: maskName(p.fullName) }));
+  return people.map((p) => ({ id: p.id, name: shortName(p.fullName) }));
 }
 
 /** No look-alike characters (0/O, 1/I/L): people type this from a poster. */

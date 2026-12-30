@@ -178,7 +178,7 @@ const PUBLIC_ACTIONS = new Set([
   "projects.getProjects", // public project list
   "projects.markProjectAsFulfilled", // delegates to updateProjectStatus
   "proof-uploads.getProofsByProject", // public proof gallery
-  "self-check-in.lookupForSelfCheckIn", // needs the event's link + a booking's phone; names cut short
+  "self-check-in.lookupForSelfCheckIn", // needs the event's link + a booking's phone or a name; surnames cut short
   "self-check-in.selfCheckIn", // same, and re-checks the people on save
 ]);
 // Public modules still have admin-only exports; those must be checked.

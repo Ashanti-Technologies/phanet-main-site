@@ -53,7 +53,16 @@ async function Open({
 
   const session = await getServerAuthSession();
   const mine = session ? await findPeople(event.id, { userId: session.user.id }) : [];
-  return <SelfCheckIn code={code} place={place} eventTitle={event.title} sessions={sessions} mine={mine} />;
+  return (
+    <SelfCheckIn
+      code={code}
+      place={place}
+      event={{ title: event.title, date: event.date, endDate: event.endDate }}
+      now={now.toISOString()}
+      sessions={sessions}
+      mine={mine}
+    />
+  );
 }
 
 function Message({ title, event, children }: { title: string; event?: string; children: React.ReactNode }) {

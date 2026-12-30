@@ -1,13 +1,15 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { lookupForSelfCheckIn, selfCheckIn } from "@/actions/self-check-in";
+import { arrivalDays, dayLabel } from "@/lib/check-in-window";
 import { cn } from "@/lib/utils";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/app/components/ui/select";
 import { Checkbox } from "@/app/components/animate-ui/components/radix/checkbox";
 import { SuccessScreen } from "@/app/components/success-celebration";
 
@@ -15,13 +17,16 @@ type Person = { id: string; name: string };
 type Props = {
   code: string;
   place: "arrive" | "hall";
-  eventTitle: string;
+  event: { title: string; date: Date; endDate: Date | null };
+  /** The server's time, so a phone with a wrong clock or zone still suggests the right one */
+  now: string;
   /** Open now; more than one when sessions run side by side */
   sessions: { id: string; title: string }[];
-  /** The signed-in person's booking; empty = ask for a phone number */
+  /** The signed-in person's booking; empty = ask for a name or phone number */
   mine: Person[];
 };
 
+const isName = (search: string | undefined) => /\p{L}/u.test(search ?? "");
 const NO_CONNECTION = "No connection, so you're not checked in yet. Try again, or see the check-in desk.";
 
 export function CheckAgainButton() {
@@ -35,18 +40,30 @@ export function CheckAgainButton() {
   );
 }
 
-export function SelfCheckIn({ code, place, eventTitle, sessions, mine }: Props) {
-  // Everyone usually arrives together; at a session, each person who's there is ticked.
-  const preselect = (people: Person[]) => (place === "arrive" || people.length === 1 ? people.map((p) => p.id) : []);
+export function SelfCheckIn({ code, place, event, now: loadedAt, sessions, mine }: Props) {
+  // A booking usually arrives together; at a session, or in a list of names, they tick who's here.
+  const preselect = (people: Person[], byName = false) =>
+    people.length === 1 || (place === "arrive" && !byName) ? people.map((p) => p.id) : [];
   const [people, setPeople] = useState(mine);
   const [ticked, setTicked] = useState<string[]>(() => preselect(mine));
-  const [phone, setPhone] = useState("");
+  const [search, setSearch] = useState("");
   // Sent back on save to look the same people up again; undefined = use the login.
-  const [usedPhone, setUsedPhone] = useState<string | undefined>(undefined);
+  const [usedSearch, setUsedSearch] = useState<string | undefined>(undefined);
   const [sessionId, setSessionId] = useState(sessions.length === 1 ? sessions[0].id : "");
+  const [now, setNow] = useState(loadedAt);
+  // null = they haven't changed it, so it's now
+  const [arrived, setArrived] = useState<{ day: string; time: string } | null>(null);
+  const today = now.slice(0, 10);
+  const { day, time } = arrived ?? { day: today, time: now.slice(11, 16) };
   const [done, setDone] = useState<{ count: number; session: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  useEffect(() => {
+    const opened = Date.now();
+    const timer = setInterval(() => setNow(new Date(new Date(loadedAt).getTime() + Date.now() - opened).toISOString()), 15_000);
+    return () => clearInterval(timer);
+  }, [loadedAt]);
 
   function run(action: () => Promise<void>) {
     setError(null);
@@ -61,16 +78,23 @@ export function SelfCheckIn({ code, place, eventTitle, sessions, mine }: Props) 
 
   const find = () =>
     run(async () => {
-      const res = await lookupForSelfCheckIn({ code, place, phone });
+      const res = await lookupForSelfCheckIn({ code, place, search });
       if (!res.success) return setError(res.error);
       setPeople(res.data);
-      setTicked(preselect(res.data));
-      setUsedPhone(phone);
+      setTicked(preselect(res.data, isName(search)));
+      setUsedSearch(search);
     });
 
   const save = () =>
     run(async () => {
-      const res = await selfCheckIn({ code, place, phone: usedPhone, serviceId: sessionId, memberIds: ticked });
+      const res = await selfCheckIn({
+        code,
+        place,
+        search: usedSearch,
+        serviceId: sessionId,
+        memberIds: ticked,
+        arrivedAt: place === "arrive" && arrived ? `${day}T${time}` : undefined,
+      });
       if (!res.success) return setError(res.error);
       setDone(res.data);
     });
@@ -78,8 +102,9 @@ export function SelfCheckIn({ code, place, eventTitle, sessions, mine }: Props) 
   function startAgain() {
     setPeople([]);
     setTicked([]);
-    setPhone("");
-    setUsedPhone(undefined);
+    setSearch("");
+    setUsedSearch(undefined);
+    setArrived(null);
     setDone(null);
     setError(null);
   }
@@ -95,7 +120,7 @@ export function SelfCheckIn({ code, place, eventTitle, sessions, mine }: Props) 
         }
       >
         <p>
-          {done.count === 1 ? "1 person" : `${done.count} people`} checked in to {done.session ?? eventTitle}.
+          {done.count === 1 ? "1 person" : `${done.count} people`} checked in to {done.session ?? event.title}.
         </p>
       </SuccessScreen>
     );
@@ -104,7 +129,7 @@ export function SelfCheckIn({ code, place, eventTitle, sessions, mine }: Props) 
   return (
     <div className="space-y-6">
       <header className="space-y-2">
-        <p className="text-xs font-semibold uppercase tracking-widest text-primary">{eventTitle}</p>
+        <p className="text-xs font-semibold uppercase tracking-widest text-primary">{event.title}</p>
         <h1 className="font-serif text-3xl font-semibold leading-tight tracking-tight">
           {place === "arrive" ? "You've arrived" : sessions.length === 1 ? sessions[0].title : "Check in"}
         </h1>
@@ -119,24 +144,22 @@ export function SelfCheckIn({ code, place, eventTitle, sessions, mine }: Props) 
           }}
         >
           <div className="space-y-2">
-            <Label htmlFor="phone">Phone number on your booking</Label>
+            <Label htmlFor="search">Your name or phone number</Label>
             <Input
-              id="phone"
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              id="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
               required
-              minLength={9}
-              placeholder="024 123 4567"
+              maxLength={120}
+              autoComplete="off"
+              autoCapitalize="words"
               className="h-12 text-base"
             />
           </div>
           <Problem>{error}</Problem>
           <Button type="submit" size="lg" className="h-12 w-full" disabled={pending}>
             {pending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Find my booking
+            Search
           </Button>
         </form>
       ) : (
@@ -171,7 +194,7 @@ export function SelfCheckIn({ code, place, eventTitle, sessions, mine }: Props) 
             </fieldset>
           )}
           <fieldset>
-            <legend className="mb-2 text-sm font-medium">{people.length === 1 ? "Is this you?" : "Who is here?"}</legend>
+            <legend className="mb-2 text-sm font-medium">{people.length === 1 ? "Is this you?" : isName(usedSearch) ? "Select your name" : "Who is here?"}</legend>
             <ul className="divide-y rounded-xl border bg-card">
               {people.map((p) => (
                 <li key={p.id}>
@@ -187,6 +210,34 @@ export function SelfCheckIn({ code, place, eventTitle, sessions, mine }: Props) 
               ))}
             </ul>
           </fieldset>
+          {place === "arrive" && (
+            <fieldset>
+              <legend className="mb-2 text-sm font-medium">{ticked.length > 1 ? "When did you all arrive?" : "When did you arrive?"}</legend>
+              <div className="grid grid-cols-2 gap-3">
+                <Select value={day} onValueChange={(d) => setArrived({ day: d, time: arrived?.time ?? (d === today ? time : "") })}>
+                  <SelectTrigger aria-label="Day you arrived" className="bg-card text-base">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {arrivalDays(event, new Date(now)).map((d) => (
+                      <SelectItem key={d} value={d} className="min-h-11 text-base">
+                        {dayLabel(d)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Input
+                  type="time"
+                  aria-label="Time you arrived"
+                  value={time}
+                  max={day === today ? now.slice(11, 16) : undefined}
+                  onChange={(e) => setArrived({ day, time: e.target.value })}
+                  required
+                  className="h-12 bg-card text-base"
+                />
+              </div>
+            </fieldset>
+          )}
           <Problem>{error}</Problem>
           <div className="space-y-2">
             <Button type="submit" size="lg" className="h-12 w-full" disabled={pending || !ticked.length || !sessionId}>
@@ -194,7 +245,7 @@ export function SelfCheckIn({ code, place, eventTitle, sessions, mine }: Props) 
               {ticked.length > 1 ? `Check in ${ticked.length} people` : "Check in"}
             </Button>
             <Button type="button" variant="ghost" size="lg" className="h-12 w-full" disabled={pending} onClick={startAgain}>
-              {usedPhone === undefined ? "Use a phone number instead" : "Use a different number"}
+              {usedSearch === undefined ? "Use a name or phone number instead" : "Search again"}
             </Button>
           </div>
         </form>

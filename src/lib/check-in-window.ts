@@ -90,6 +90,21 @@ export function correctedTime(value: string, eventDate: Date, now: Date): Date |
   return t <= now.getTime() && t >= dayStart(eventDate) - EARLIEST_BEFORE_MS ? at : null;
 }
 
+/** People may say they arrived from the day before the event's first day (many travel in early). */
+const arriveFrom = (eventDate: Date) => dayStart(eventDate) - DAY;
+
+/** The days someone can say they arrived on, as "2026-12-29": up to today, never past the last day. */
+export function arrivalDays(event: { date: Date; endDate: Date | null }, now: Date): string[] {
+  const from = arriveFrom(event.date);
+  const to = Math.min(dayStart(event.endDate ?? event.date), dayStart(now));
+  return Array.from({ length: Math.max(0, (to - from) / DAY + 1) }, (_, i) => new Date(from + i * DAY).toISOString().slice(0, 10));
+}
+
+/** When someone says they arrived ("2026-12-29T16:30"). Null when it's in the future or not on one of those days. */
+export function arrivedTime(value: string, event: { date: Date; endDate: Date | null }, now: Date): Date | null {
+  return arrivalDays(event, now).includes(value.slice(0, 10)) ? correctedTime(value, event.date, now) : null;
+}
+
 /** "Session started" typed for a session: that session's day, even when it's entered days later. */
 export const startedTime = (hhmm: string, sessionDate: Date, now: Date) =>
   lastTimeAt(hhmm, new Date(Math.min(now.getTime(), sessionDate.getTime() + DAY / 2)));

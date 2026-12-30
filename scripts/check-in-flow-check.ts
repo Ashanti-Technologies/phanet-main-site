@@ -121,25 +121,49 @@ async function main() {
     assert.deepEqual(await arrived(), ["Akosua Mensah Boateng"], "undo wins over the old tick");
 
     // Self check-in: by phone in any format, names cut short for everyone.
-    const look = (over: object = {}) => lookupForSelfCheckIn({ code, place: "hall", phone: `+233 24 ${n}`, ...over });
+    const look = (over: object = {}) => lookupForSelfCheckIn({ code, place: "hall", search: `+233 24 ${n}`, ...over });
     const found = await look();
-    assert.deepEqual(found.success && found.data.map((p) => p.name), ["Akosua B.", "Yaw B."]);
-    const unpaidFound = await look({ phone: `020${n}`, code: code.toLowerCase() });
+    assert.deepEqual(found.success && found.data.map((p) => p.name), ["Akosua Mensah B.", "Yaw B."]);
+    const unpaidFound = await look({ search: `020${n}`, code: code.toLowerCase() });
     assert.equal(unpaidFound.success, true, "unpaid bookings can check in");
-    const refusals = await Promise.all([look({ code: "ZZZZZZ" }), look({ phone: "0200000001" }), look({ phone: "123" })]);
+    const refusals = await Promise.all([look({ code: "ZZZZZZ" }), look({ search: "0200000001" }), look({ search: "123" })]);
     assert.deepEqual(new Set(refusals.map((r) => JSON.stringify(r))).size, 1, "every failure looks the same");
     assert.equal(refusals[0].success, false);
 
+    // By name: any part of it, in any order, and a list when several people fit.
+    const names = async (search: string) => {
+      const res = await look({ search });
+      return res.success ? res.data.map((p) => p.name) : null;
+    };
+    assert.deepEqual(await names("boat"), ["Akosua Mensah B.", "Yaw B."]);
+    assert.deepEqual(await names("boateng  AKÓSUA"), ["Akosua Mensah B."]);
+    assert.deepEqual(await names("Abena"), ["Abena W."], "came without a booking");
+    for (const search of ["Ak", "Nobody", "osua", "%%%", " "]) assert.deepEqual(await look({ search }), refusals[0], `"${search}" finds nobody`);
+
     const self = (over: object = {}) =>
-      selfCheckIn({ code, place: "hall", phone: `020${n}`, serviceId: session.id, memberIds: [unpaid.id], ...over });
+      selfCheckIn({ code, place: "hall", search: `020${n}`, serviceId: session.id, memberIds: [unpaid.id], ...over });
     assert.equal((await self({ memberIds: [mum.id] })).success, false, "someone else's id");
     assert.equal((await self({ serviceId: tomorrow.id })).success, false, "session not open");
     assert.equal((await self({ serviceId: ids[0] })).success, false, "hall link can't record arrival");
     assert.equal((await self({ place: "arrive" })).success, false, "gate link can't record a session");
     assert.equal(await at(session.id, unpaid.id), null);
-    assert.equal((await self()).success, true);
+    assert.equal((await self({ search: "Abena" })).success, false, "not in the names they searched");
+    assert.equal((await self({ search: "Esi" })).success, true);
     assert.equal((await at(session.id, unpaid.id))?.method, "SELF");
-    assert.equal((await self({ place: "arrive", serviceId: ids[0] })).success, true);
+    const gate = (over: object = {}) => self({ place: "arrive", serviceId: ids[0], ...over });
+    const typed = (t: number) => new Date(t).toISOString().slice(0, 16);
+    assert.equal((await gate({ arrivedAt: typed(Date.now() + 10 * MIN) })).success, false, "not in the future");
+    assert.equal((await gate({ arrivedAt: typed(now - 3 * 1440 * MIN) })).success, false, "too long before the event");
+    assert.equal(await at(ids[0], unpaid.id), null);
+    assert.equal((await gate()).success, true);
+    assert.ok(Date.now() - (await at(ids[0], unpaid.id))!.checkedInAt.getTime() < 10_000, "now unless they say");
+    const dayBefore = typed(now - 60 * MIN).slice(0, 10) + "T00:00";
+    const yesterday = typed(new Date(`${dayBefore}Z`).getTime() - 450 * MIN);
+    assert.equal((await gate({ arrivedAt: yesterday })).success, true);
+    assert.equal(typed((await at(ids[0], unpaid.id))!.checkedInAt.getTime()), yesterday, "the day before counts");
+    const hallAt = (await at(session.id, unpaid.id))!.checkedInAt.getTime();
+    await self({ arrivedAt: yesterday });
+    assert.equal((await at(session.id, unpaid.id))!.checkedInAt.getTime(), hallAt, "a session's time can't be typed");
     await prisma.event.update({ where: { id: event.id }, data: { status: "DRAFT" } });
     assert.equal((await look()).success, false, "unpublished event");
 

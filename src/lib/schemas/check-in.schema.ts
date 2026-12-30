@@ -50,9 +50,12 @@ export type EventSessionInput = z.input<typeof eventSessionSchema>;
 export const selfLookupSchema = z.object({
   code: z.string().max(12),
   place: z.enum(["arrive", "hall"]),
-  phone: z.string().max(30).optional(),
+  /** A name or phone number; left out = use their login */
+  search: z.string().max(120).optional(),
 });
 export const selfCheckInSchema = selfLookupSchema.extend({
   serviceId: id,
   memberIds: z.array(id).min(1).max(50),
+  /** "2026-12-29T16:30" in Ghana time; left out = now. Arrival only. */
+  arrivedAt: z.string().max(16).optional(),
 });

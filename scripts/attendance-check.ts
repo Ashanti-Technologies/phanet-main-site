@@ -1,6 +1,6 @@
 // Self-check for check-in windows and attendance analytics. Run: pnpm tsx scripts/attendance-check.ts
 import assert from "node:assert/strict";
-import { arrivalOpen, correctedTime, isEarly, lastTimeAt, nextSession, openSessions, startedTime } from "../src/lib/check-in-window";
+import { arrivalDays, arrivalOpen, arrivedTime, correctedTime, isEarly, lastTimeAt, nextSession, openSessions, startedTime } from "../src/lib/check-in-window";
 import {
   arrivalCurve, arrivalsByDay, headline, lastDaySeen, plannedDays, returning, saidTheydCome, saidVsArrived, seenBy, sessionRow,
   type AttendancePerson, type AttendanceSession, type Check,
@@ -62,6 +62,16 @@ assert.equal(fix("2026-12-30T08:01"), null);
 assert.equal(fix("2025-12-29T16:30"), null);
 assert.equal(fix("2026-12-32T16:30"), null);
 assert.equal(fix("16:30"), null);
+
+// Saying when you arrived: the day before camp up to today, and never past the last day.
+const campDays = ["2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03"];
+assert.deepEqual(arrivalDays(camp, d("2026-12-30T20:00")), campDays.slice(0, 2));
+assert.deepEqual(arrivalDays(camp, d("2027-01-03T23:59")), campDays);
+assert.deepEqual(arrivalDays(camp, d("2027-01-09T10:00")), campDays);
+const arrived = (v: string) => arrivedTime(v, camp, d("2026-12-30T20:00"))?.toISOString() ?? null;
+assert.equal(arrived("2026-12-29T16:30"), "2026-12-29T16:30:00.000Z");
+assert.equal(arrived("2026-12-30T20:00"), "2026-12-30T20:00:00.000Z");
+for (const bad of ["2026-12-28T23:59", "2026-12-30T20:01", "2026-12-31T09:00", "2026-12-29T", "2026-12-29T25:00", ""]) assert.equal(arrived(bad), null, bad);
 
 // ---- analytics
 const person = (id: string, over: Partial<AttendancePerson> = {}): AttendancePerson => ({

@@ -74,7 +74,7 @@ Camp sessions are `Service` rows with an `eventId`; one row per event has `isArr
 - `/admin/check-in` needs only `services.checkin`; the event's Attendance tab uses `services.view` (checked-in list, analytics), plus `events.view` for the "No check-in yet" list, `services.manage` (timetable, links) and `events.export` (CSV). Never name a team, unit or role in this code.
 - Staff can check in at any time, but are asked first when it's too soon (`isEarly` in `src/lib/check-in-window.ts`, `EarlyCheckIn` dialog). Never block: helpers come early.
 - The check-in screen must keep working without a signal: talk to the server only through actions (no `router.refresh()`), and keep unsaved taps in `localStorage` (`unsaved.ts`).
-- Self check-in (`/check-in/<code>` hall, `/check-in/<code>/arrive` gate, `src/actions/self-check-in.ts`) is public: same reply for every failure, never say who is already in, names through `maskName`, and look people up again on save.
+- Self check-in (`/check-in/<code>` hall, `/check-in/<code>/arrive` gate, `src/actions/self-check-in.ts`) is public: same reply for every failure, never say who is already in, surnames cut to an initial (`shortName`), and look people up again on save. People search by name or phone and pick themselves from the list. At the gate people can say when they arrived (`arrivalDays`: from the day before the event, never the future).
 - Analytics (`src/lib/attendance-analytics.ts`): a missing check-in is not an absence. Say "no check-in recorded", and show person-to-person patterns only at `GOOD_COVERAGE` of the headcount.
 
 Self-checks: `pnpm tsx scripts/attendance-check.ts`, and `scripts/check-in-flow-check.ts` (local test DB).
