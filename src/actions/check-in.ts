@@ -5,7 +5,7 @@ import { prisma } from "@/lib/database";
 import { requirePermission } from "@/lib/auth-guard";
 import { logAudit } from "@/lib/audit";
 import { ensureArrival, loadDesk, newCheckInCode, saveCheckIns, tagUnbooked, type Desk } from "@/lib/check-in";
-import { lastTimeAt } from "@/lib/check-in-window";
+import { correctedTime, lastTimeAt } from "@/lib/check-in-window";
 import { findMemberByContact } from "@/lib/event-registration";
 import {
   checkInPeopleSchema,
@@ -28,7 +28,7 @@ const GONE = "This session no longer exists. Pick another one.";
 const eventSession = (serviceId: string) =>
   prisma.service.findFirst({
     where: { id: String(serviceId), eventId: { not: null } },
-    select: { id: true, isArrival: true, startedAt: true, headcount: true, event: { select: { id: true, title: true } } },
+    select: { id: true, isArrival: true, startedAt: true, headcount: true, event: { select: { id: true, title: true, date: true } } },
   });
 
 /** Polled by the check-in screen, so several people checking in stay in step. */
@@ -60,6 +60,30 @@ export async function undoCheckIn(serviceId: string, memberId: string): Promise<
     subject: "Attendance",
     actorId: session.user.id,
     meta: { memberId: String(memberId), serviceId: service.id },
+  });
+  return { success: true, data: undefined };
+}
+
+/**
+ * Correct when someone was checked in, e.g. they came the day before. Typed by staff, so it replaces
+ * the saved time either way (saveCheckIns only ever moves it earlier).
+ */
+export async function setCheckInTime(serviceId: string, memberId: string, time: string): Promise<Result> {
+  // Whoever can check in can fix their own mistakes.
+  const session = await requirePermission("create", "Attendance");
+  const service = await eventSession(serviceId);
+  if (!service) return fail(GONE);
+  const at = correctedTime(String(time), service.event!.date, new Date());
+  if (!at) return fail("Enter a time that has already passed, no more than two weeks before the event.");
+  const where = { memberId_serviceId: { serviceId: service.id, memberId: String(memberId) } };
+  const before = await prisma.attendance.findUnique({ where, select: { checkedInAt: true } });
+  if (!before) return fail("They're no longer checked in.");
+  await prisma.attendance.update({ where, data: { checkedInAt: at } });
+  await logAudit({
+    action: "attendance.update",
+    subject: "Attendance",
+    actorId: session.user.id,
+    meta: { memberId: String(memberId), serviceId: service.id, from: before.checkedInAt.toISOString(), to: at.toISOString() },
   });
   return { success: true, data: undefined };
 }

@@ -76,6 +76,20 @@ export function lastTimeAt(hhmm: string, now: Date): Date | null {
   return new Date(t > now.getTime() ? t - DAY : t);
 }
 
+/** Check-ins can be corrected back to this long before the event's first day (helpers come early). */
+const EARLIEST_BEFORE_MS = 14 * DAY;
+
+/**
+ * A corrected check-in time typed as "2026-12-29T16:30", in Ghana time whatever the device's zone.
+ * Null when it isn't a time, is in the future, or is so long before the event it must be a typo.
+ */
+export function correctedTime(value: string, eventDate: Date, now: Date): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
+  const at = new Date(`${value}:00Z`);
+  const t = at.getTime();
+  return t <= now.getTime() && t >= dayStart(eventDate) - EARLIEST_BEFORE_MS ? at : null;
+}
+
 const fmt = (o: Intl.DateTimeFormatOptions) => (d: Date | string) =>
   new Date(d).toLocaleString("en-GB", { ...o, timeZone: "UTC" });
 /** "18:05" */

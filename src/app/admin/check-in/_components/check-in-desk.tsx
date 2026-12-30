@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, CloudOff, Loader2, Search, UserPlus, Users } from "lucide-react";
+import { Check, CloudOff, Loader2, Pencil, Search, UserPlus, Users } from "lucide-react";
 import { searchMembersForCheckIn } from "@/actions/attendance";
-import { checkInPeople, getDesk, undoCheckIn } from "@/actions/check-in";
+import { checkInPeople, getDesk, setCheckInTime, undoCheckIn } from "@/actions/check-in";
 import type { Desk } from "@/lib/check-in";
 import { clock, dayLabel, isEarly, lastTimeAt } from "@/lib/check-in-window";
 import { cn } from "@/lib/utils";
@@ -171,6 +171,21 @@ export function CheckInDesk({ eventTitle, arrivalId, eventDate, sessions, initia
     }
   }
 
+  /** Saves a corrected time; true when saved. */
+  async function changeTime(person: { id: string; name: string }, time: string) {
+    try {
+      const res = await setCheckInTime(sessionId, person.id, time);
+      if (!res) return false;
+      setNotice(res.success ? null : `${person.name}: ${res.error}`);
+      await refresh();
+      return res.success;
+    } catch {
+      setOffline(true);
+      setNotice(`No connection, so ${person.name}'s time hasn't changed. Try again in a moment.`);
+      return false;
+    }
+  }
+
   const checks = useMemo(() => new Map(desk?.checks.map((c) => [c.memberId, c])), [desk]);
   const waiting = useMemo(
     () => new Map(queue.filter((t) => t.serviceId === sessionId).map((t) => [t.memberId, t])),
@@ -299,6 +314,7 @@ export function CheckInDesk({ eventTitle, arrivalId, eventDate, sessions, initia
                         offline={offline}
                         onCheckIn={() => checkIn([p])}
                         onUndo={() => undo(p)}
+                        onChangeTime={(time) => changeTime(p, time)}
                       />
                     ))}
                   </ul>
@@ -391,6 +407,7 @@ function PersonRow({
   offline,
   onCheckIn,
   onUndo,
+  onChangeTime,
 }: {
   person: Person;
   check?: Desk["checks"][number];
@@ -398,8 +415,11 @@ function PersonRow({
   offline: boolean;
   onCheckIn: () => void;
   onUndo: () => Promise<void>;
+  onChangeTime: (time: string) => Promise<boolean>;
 }) {
-  const [undoing, setUndoing] = useState<"no" | "ask" | "busy">("no");
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [time, setTime] = useState("");
   const tags = [
     person.knownAs && `“${person.knownAs}”`,
     person.ageGroup && AGE[person.ageGroup],
@@ -407,43 +427,28 @@ function PersonRow({
     !person.booking && "No booking",
   ].filter(Boolean);
   return (
-    <li className="flex min-h-16 items-center gap-3 px-4 py-2.5">
+    <li className="flex min-h-16 flex-wrap items-center gap-3 px-4 py-2.5">
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium">{person.name}</p>
         <p className="truncate text-sm text-muted-foreground">
-          {check ? `${clock(check.at)} · by ${check.by}` : tags.join(" · ")}
+          {check ? `${dayLabel(check.at) === dayLabel(new Date()) ? "" : `${dayLabel(check.at)}, `}${clock(check.at)} · by ${check.by}` : tags.join(" · ")}
         </p>
       </div>
       {person.online && !check && <Badge variant="outline">Booked online</Badge>}
       {check ? (
-        undoing === "no" ? (
-          <button
-            type="button"
-            onClick={() => setUndoing("ask")}
-            aria-label={`${person.name} is checked in. Undo?`}
-            className={cn("flex min-h-11 items-center gap-1.5 px-2 text-sm font-medium", TONE_TEXT.success)}
-          >
-            <Check className="h-5 w-5" aria-hidden /> In
-          </button>
-        ) : (
-          <div className="flex gap-1.5">
-            <Button variant="ghost" className="h-11" disabled={undoing === "busy"} onClick={() => setUndoing("no")}>
-              Keep
-            </Button>
-            <Button
-              variant="destructive"
-              className="h-11"
-              disabled={undoing === "busy"}
-              onClick={async () => {
-                setUndoing("busy");
-                await onUndo();
-                setUndoing("no");
-              }}
-            >
-              Undo
-            </Button>
-          </div>
-        )
+        <button
+          type="button"
+          onClick={() => {
+            setTime(check.at.slice(0, 16));
+            setEditing(!editing);
+          }}
+          aria-expanded={editing}
+          aria-label={`${person.name} is checked in. Change the time or undo`}
+          className={cn("flex min-h-11 items-center gap-1.5 px-2 text-sm font-medium", TONE_TEXT.success)}
+        >
+          <Check className="h-5 w-5" aria-hidden /> In
+          <Pencil className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+        </button>
       ) : tap ? (
         <span className={cn("px-2 text-sm font-medium", offline ? TONE_TEXT.warning : "text-muted-foreground")}>
           {offline ? "Not saved yet" : "Saving…"}
@@ -452,6 +457,43 @@ function PersonRow({
         <Button className="h-11 px-4" onClick={onCheckIn} aria-label={`Check in ${person.name}`}>
           Check in
         </Button>
+      )}
+      {check && editing && (
+        <form
+          className="flex basis-full flex-wrap items-center gap-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true);
+            if (await onChangeTime(time)) setEditing(false);
+            setBusy(false);
+          }}
+        >
+          <Input
+            type="datetime-local"
+            aria-label={`When ${person.name} came`}
+            value={time}
+            onChange={(e) => setTime(e.target.value)}
+            required
+            className="h-11 w-full sm:w-auto sm:flex-1"
+          />
+          <Button type="submit" className="h-11 flex-1 sm:flex-none" disabled={busy}>
+            Save time
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            className="h-11"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              await onUndo();
+              setBusy(false);
+              setEditing(false);
+            }}
+          >
+            Undo check-in
+          </Button>
+        </form>
       )}
     </li>
   );

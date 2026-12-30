@@ -1,6 +1,6 @@
 // Self-check for check-in windows and attendance analytics. Run: pnpm tsx scripts/attendance-check.ts
 import assert from "node:assert/strict";
-import { arrivalOpen, isEarly, lastTimeAt, nextSession, openSessions } from "../src/lib/check-in-window";
+import { arrivalOpen, correctedTime, isEarly, lastTimeAt, nextSession, openSessions } from "../src/lib/check-in-window";
 import {
   arrivalCurve, arrivalsByDay, headline, lastDaySeen, plannedDays, returning, saidTheydCome, saidVsArrived, seenBy, sessionRow,
   type AttendancePerson, type AttendanceSession, type Check,
@@ -48,6 +48,15 @@ assert.equal(isEarly({ date: "2026-12-30T15:00:00.000Z", isArrival: false }, d("
 assert.equal(lastTimeAt("21:40", d("2027-01-01T00:20"))?.toISOString(), "2026-12-31T21:40:00.000Z");
 assert.equal(lastTimeAt("00:10", d("2027-01-01T00:20"))?.toISOString(), "2027-01-01T00:10:00.000Z");
 assert.equal(lastTimeAt("9:5", d("2027-01-01T00:20")), null);
+
+// Correcting a check-in: the day before is fine, the future and typos aren't.
+const fix = (v: string) => correctedTime(v, camp.date, d("2026-12-30T08:00"))?.toISOString() ?? null;
+assert.equal(fix("2026-12-29T16:30"), "2026-12-29T16:30:00.000Z");
+assert.equal(fix("2026-12-30T08:00"), "2026-12-30T08:00:00.000Z");
+assert.equal(fix("2026-12-30T08:01"), null);
+assert.equal(fix("2025-12-29T16:30"), null);
+assert.equal(fix("2026-12-32T16:30"), null);
+assert.equal(fix("16:30"), null);
 
 // ---- analytics
 const person = (id: string, over: Partial<AttendancePerson> = {}): AttendancePerson => ({
