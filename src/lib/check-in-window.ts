@@ -1,10 +1,10 @@
-// When event sessions accept self check-in, and small time helpers. Pure, so the
+// When event sessions accept check-ins, and small time helpers. Pure, so the
 // check-in screens can import it. Times are Ghana time, which is UTC all year.
 // Self-check: pnpm tsx scripts/attendance-check.ts
 const MIN = 60_000;
 const DAY = 86_400_000;
 
-/** Self check-in opens this long before a session starts. */
+/** Staff check-in for a session opens this long before it starts; self check-in waits for the start. */
 export const OPENS_BEFORE_MIN = 60;
 /** Sessions saved without an end time are treated as this long. */
 const DEFAULT_LENGTH_MIN = 180;
@@ -32,7 +32,7 @@ export function sessionWindow(s: SessionTimes, all: SessionTimes[]) {
   };
 }
 
-/** Sessions someone can check in to now, earliest first. More than one = they run side by side. */
+/** Sessions staff can check people in to now, earliest first. More than one = they run side by side. */
 export function openSessions<T extends SessionTimes>(all: T[], now: Date): T[] {
   return all
     .filter((s) => {
@@ -42,15 +42,16 @@ export function openSessions<T extends SessionTimes>(all: T[], now: Date): T[] {
     .sort((a, b) => a.date.getTime() - b.date.getTime());
 }
 
-/** The next session that hasn't opened yet, with its opening time. */
-export function nextSession<T extends SessionTimes>(all: T[], now: Date): { session: T; opens: Date } | null {
-  return (
-    all
-      .map((session) => ({ session, opens: sessionWindow(session, all).opens }))
-      .filter((x) => x.opens > now)
-      .sort((a, b) => a.opens.getTime() - b.opens.getTime())[0] ?? null
-  );
-}
+/**
+ * Sessions people can check themselves in to now: only from the planned start, so anyone checked in
+ * before it was seen by staff (early birds are rewarded, and the link works from anywhere).
+ */
+export const selfOpenSessions = <T extends SessionTimes>(all: T[], now: Date): T[] =>
+  openSessions(all, now).filter((s) => s.date <= now);
+
+/** The next session to start, which is when its self check-in opens. */
+export const nextSession = <T extends SessionTimes>(all: T[], now: Date): T | null =>
+  all.filter((s) => s.date > now).sort((a, b) => a.date.getTime() - b.date.getTime())[0] ?? null;
 
 const dayStart = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
 
@@ -61,7 +62,7 @@ export function arrivalOpen(event: { date: Date; endDate: Date | null }, now: Da
 
 /**
  * Staff may check in at any time, but are asked first when it's too soon: before the event's first
- * day for arrival, or before self check-in could open for a session.
+ * day for arrival, or more than an hour before a session.
  */
 export function isEarly(s: { date: Date | string; isArrival: boolean }, now: Date) {
   const start = new Date(s.date);

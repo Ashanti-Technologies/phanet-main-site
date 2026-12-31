@@ -3,7 +3,7 @@
 import { getServerAuthSession } from "@/lib/auth";
 import { prisma } from "@/lib/database";
 import { ensureArrival, eventByCode, findPeople, saveCheckIns } from "@/lib/check-in";
-import { arrivalOpen, arrivedTime, openSessions } from "@/lib/check-in-window";
+import { arrivalOpen, arrivedTime, selfOpenSessions } from "@/lib/check-in-window";
 import { selfCheckInSchema, selfLookupSchema } from "@/lib/schemas/check-in.schema";
 import type { z } from "zod";
 
@@ -21,7 +21,7 @@ async function openNow(code: string, place: "arrive" | "hall") {
   if (!event) return null;
   const now = new Date();
   if (place === "arrive") return { event, serviceIds: arrivalOpen(event, now) ? [await ensureArrival(event)] : [] };
-  return { event, serviceIds: openSessions(event.sessions, now).map((s) => s.id) };
+  return { event, serviceIds: selfOpenSessions(event.sessions, now).map((s) => s.id) };
 }
 
 async function whoIs(eventId: string, search: string | undefined) {

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import Image from "next/image";
+import Image from "@/app/components/remote-image";
 import { HandHeart, Users } from "lucide-react";
 import { getProjects } from "@/actions/projects";
 import { getPostHogClient } from "@/lib/posthog-server";

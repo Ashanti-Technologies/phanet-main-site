@@ -1,6 +1,6 @@
 import { getServerAuthSession } from "@/lib/auth";
 import { arrivalId, eventByCode, findPeople } from "@/lib/check-in";
-import { arrivalOpen, clock, dayLabel, nextSession, openSessions } from "@/lib/check-in-window";
+import { arrivalOpen, clock, dayLabel, nextSession, selfOpenSessions } from "@/lib/check-in-window";
 import { CheckAgainButton, SelfCheckIn } from "./self-check-in";
 
 /** Behind the posters: the gate link records arrival, the hall link records the session on now. */
@@ -34,12 +34,12 @@ async function Open({
       ? arrivalOpen(event, now)
         ? [{ id: arrivalId(event.id), title: "Arrival" }]
         : []
-      : openSessions(event.sessions, now).map((s) => ({ id: s.id, title: s.title }));
+      : selfOpenSessions(event.sessions, now).map((s) => ({ id: s.id, title: s.title }));
 
   if (!sessions.length) {
     const next = place === "hall" ? nextSession(event.sessions, now) : null;
     const text = next
-      ? `Check-in for ${next.session.title} opens on ${dayLabel(next.opens)} at ${clock(next.opens)}.`
+      ? `Check-in here for ${next.title} opens when it starts: ${dayLabel(next.date)} at ${clock(next.date)}. If you're here early, please see the check-in desk.`
       : place === "arrive" && now < event.date
         ? `Check-in opens on ${dayLabel(event.date)}. If you're here early, please see the check-in desk.`
         : "There's nothing to check in to right now.";

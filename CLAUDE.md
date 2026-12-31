@@ -73,6 +73,7 @@ Camp sessions are `Service` rows with an `eventId`; one row per event has `isArr
 
 - `/admin/check-in` needs only `services.checkin`; the event's Attendance tab uses `services.view` (checked-in list, analytics), plus `events.view` for the "No check-in yet" list, `services.manage` (timetable, links) and `events.export` (CSV). Never name a team, unit or role in this code.
 - Staff can check in at any time, but are asked first when it's too soon (`isEarly` in `src/lib/check-in-window.ts`, `EarlyCheckIn` dialog). Never block: helpers come early.
+- Self check-in for a session opens at its planned start (`selfOpenSessions`), never before: early birds are rewarded, so anyone checked in ahead of the start must have been seen by staff. Staff screens open an hour earlier (`openSessions`).
 - The check-in screen must keep working without a signal: talk to the server only through actions (no `router.refresh()`), and keep unsaved taps in `localStorage` (`unsaved.ts`).
 - Self check-in (`/check-in/<code>` hall, `/check-in/<code>/arrive` gate, `src/actions/self-check-in.ts`) is public: same reply for every failure, never say who is already in, surnames cut to an initial (`shortName`), and look people up again on save. People search by name or phone and pick themselves from the list. At the gate people can say when they arrived (`arrivalDays`: from the day before the event, never the future).
 - Analytics (`src/lib/attendance-analytics.ts`): a missing check-in is not an absence. Say "no check-in recorded", and show person-to-person patterns only at `GOOD_COVERAGE` of the headcount.
@@ -82,6 +83,10 @@ Self-checks: `pnpm tsx scripts/attendance-check.ts`, and `scripts/check-in-flow-
 ### Automatic messages
 
 Never hardcode the wording of a message the site sends on its own (reminders, crons). Add it to `SYSTEM_TEMPLATES` in `src/lib/messaging/system-templates.ts`, seed its wording with a migration (see `20261129170000_automatic_message_templates`), read it with `loadSystemTemplate` (skip sending when it returns null), render emails with `renderSystemEmail` (code-built pieces like booking lists or detail tables go in `html`/`blocks`, placed by `{{name}}`), and log sends with `logAutoSend`. Self-check: `pnpm tsx scripts/system-templates-check.ts`. Sign-in, verification-code and invite emails stay in code on purpose.
+
+### Vercel quota
+
+The site must fit Vercel's free tier. Show pictures from other hosts with `@/app/components/remote-image`, not `next/image` (Cloudinary does the resizing; self-check: `pnpm tsx scripts/cloudinary-resize-check.ts`). Public content pages are cached, not `force-dynamic`: any mutation that changes one must `revalidatePath` it. Files in `public/images` and `public/videos` are cached by browsers for 30 days, so give a replacement a new file name.
 
 ### Styling
 

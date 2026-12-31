@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import Image from "next/image";
+import Image from "@/app/components/remote-image";
 import Link from "next/link";
 import { Play } from "lucide-react";
 import { prisma } from "@/lib/database";
@@ -12,7 +12,7 @@ export const metadata: Metadata = {
     "Watch and grow through PHANET's library of teachings from Elim Hour, Women in Travail, special services, and more.",
 };
 
-export const dynamic = "force-dynamic";
+// Cached: saves in admin clear it, and the layout refreshes it hourly.
 
 function GridSkeleton() {
   return (

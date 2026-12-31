@@ -7,7 +7,9 @@ const token = process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN;
 if (process.env.NODE_ENV !== "development") {
   if (token) {
     posthog.init(token, {
-      api_host: "/ingest",
+      // Direct, not via our /ingest rewrite: every proxied event used Vercel quota.
+      // Ad blockers hide some visitors; set back to "/ingest" to count them.
+      api_host: "https://us.i.posthog.com",
       ui_host: "https://us.posthog.com",
       defaults: "2026-01-30",
       capture_exceptions: true,

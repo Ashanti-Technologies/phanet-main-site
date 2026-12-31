@@ -8,7 +8,7 @@ export const metadata: Metadata = {
     "Books and devotionals written by pastors and members of the Phanerosis Prayer Network. Read online, download, or buy.",
 };
 
-export const dynamic = "force-dynamic";
+// Cached: saves in admin clear it, and the layout refreshes it hourly.
 
 export default async function LibraryPage() {
   const { shelves, shared } = await getLibraryShelves();

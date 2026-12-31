@@ -21,6 +21,7 @@ function emptyToNull(value?: string | null) {
 function revalidateLibrary(slug?: string) {
   revalidatePath("/admin/content/library");
   revalidatePath("/library");
+  if (!slug) revalidatePath("/library/[slug]", "page"); // author edits show on every book
   if (slug) revalidatePath(`/library/${slug}`);
 }
 

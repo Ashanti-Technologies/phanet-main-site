@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Image from "next/image";
+import Image from "@/app/components/remote-image";
 import type { CldUploadWidgetProps } from "next-cloudinary";
 import { ImagePlus, Loader2, X } from "lucide-react";
 import { Button } from "@/app/components/ui/button";

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import Image from "next/image";
+import Image from "@/app/components/remote-image";
 import { Search, MapPin, Clock, X, CalendarDays, Ticket } from "lucide-react";
 import {
   type Event,

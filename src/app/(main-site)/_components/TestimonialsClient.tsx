@@ -2,7 +2,7 @@
 
 import { motion, useInView } from "framer-motion";
 import { useRef, useState } from "react";
-import Image from "next/image";
+import Image from "@/app/components/remote-image";
 
 export type Testimonial = {
   id: string;

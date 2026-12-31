@@ -13,6 +13,9 @@ const nextConfig: NextConfig = {
   ],
   // Allow images from Cloudinary and Google
   images: {
+    // Vercel bills each resize: keep results 31 days (default 4 hours) and make fewer sizes.
+    minimumCacheTTL: 2678400,
+    deviceSizes: [640, 828, 1200, 1920],
     remotePatterns: [
       {
         protocol: "https",
@@ -31,6 +34,13 @@ const nextConfig: NextConfig = {
         hostname: "i.ytimg.com",
       },
     ],
+  },
+  // Browsers keep these for 30 days, so give a replaced picture or video a new file name.
+  async headers() {
+    return ["/images/:path*", "/videos/:path*"].map((source) => ({
+      source,
+      headers: [{ key: "Cache-Control", value: "public, max-age=2592000" }],
+    }));
   },
   async redirects() {
     return [

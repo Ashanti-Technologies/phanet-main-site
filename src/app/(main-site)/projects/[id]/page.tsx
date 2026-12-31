@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { getPostHogClient } from "@/lib/posthog-server";
 import { getServerAuthSession } from "@/lib/auth";
 import Link from "next/link";
-import Image from "next/image";
+import Image from "@/app/components/remote-image";
 import {
   Carousel,
   CarouselContent,

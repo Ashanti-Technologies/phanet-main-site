@@ -21,7 +21,7 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", title: "Events", description, images: ["/api/og"] },
 };
 
-export const dynamic = "force-dynamic";
+// Cached: saves in admin clear it, and the layout refreshes it hourly.
 
 export default async function EventsPage() {
   const events = await getAllEvents();

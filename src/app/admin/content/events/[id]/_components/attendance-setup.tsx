@@ -208,7 +208,7 @@ function SelfCheckInLinks({ eventId, code, published }: Pick<Props, "eventId" | 
             {(
               [
                 ["gate", "At the gate", "Records when people arrive.", `/check-in/${code}/arrive`],
-                ["hall", "In the hall", "Records the session on now. Put it on the screen too, so people who stayed in their seats can scan.", `/check-in/${code}`],
+                ["hall", "In the hall", "Records the session on now. Opens when the session starts; before that, only staff can check people in. Put it on the screen too, so people who stayed in their seats can scan.", `/check-in/${code}`],
               ] as const
             ).map(([place, title, hint, path]) => (
               <div key={place} className="space-y-2">

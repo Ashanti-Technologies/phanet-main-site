@@ -2,7 +2,7 @@
 
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import Image from "next/image";
+import Image from "@/app/components/remote-image";
 import Link from "next/link";
 import { Play, Loader2 } from "lucide-react";
 import type { YoutubeVideo, VideosPage } from "@/lib/youtube";

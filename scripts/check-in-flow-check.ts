@@ -144,6 +144,12 @@ async function main() {
       selfCheckIn({ code, place: "hall", search: `020${n}`, serviceId: session.id, memberIds: [unpaid.id], ...over });
     assert.equal((await self({ memberIds: [mum.id] })).success, false, "someone else's id");
     assert.equal((await self({ serviceId: tomorrow.id })).success, false, "session not open");
+    // Starting in half an hour: staff can check people in, but nobody can do it themselves.
+    await prisma.service.update({ where: { id: tomorrow.id }, data: { date: new Date(Date.now() + 30 * MIN) } });
+    assert.equal((await self({ serviceId: tomorrow.id })).success, false, "self check-in waits for the start");
+    assert.deepEqual((await saveCheckIns(tomorrow.id, [{ memberId: unpaid.id }], by(ama.id))).saved, [unpaid.id]);
+    await prisma.attendance.deleteMany({ where: { serviceId: tomorrow.id } });
+    await prisma.service.update({ where: { id: tomorrow.id }, data: { date: tomorrow.date } });
     assert.equal((await self({ serviceId: ids[0] })).success, false, "hall link can't record arrival");
     assert.equal((await self({ place: "arrive" })).success, false, "gate link can't record a session");
     assert.equal(await at(session.id, unpaid.id), null);

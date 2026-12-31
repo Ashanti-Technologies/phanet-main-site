@@ -63,6 +63,7 @@ export default function MissionValues() {
   const videoRef = useRef(null);
   const isInView = useInView(ref, { once: true });
   const isVideoInView = useInView(videoRef, { once: true });
+  const loadVideo = useInView(videoRef, { once: true, margin: "200px" });
   const reduceMotion = useReducedMotion();
 
   return (
@@ -150,24 +151,23 @@ export default function MissionValues() {
       </section>
 
       <section ref={videoRef} className="relative h-[600px] overflow-hidden">
-        {/* Background video (or static fallback when reduced motion is set) */}
+        {/* Background video over a still (just the still when reduced motion is set) */}
         <div className="absolute inset-0">
-          {reduceMotion ? (
-            <Image
-              src="/images/landing/happy2.webp"
-              alt=""
-              fill
-              className="object-cover"
-              sizes="100vw"
-            />
-          ) : (
+          <Image
+            src="/images/landing/happy2.webp"
+            alt=""
+            fill
+            className="object-cover"
+            sizes="100vw"
+          />
+          {/* Only downloaded once the visitor scrolls near it. */}
+          {!reduceMotion && loadVideo && (
             <video
               autoPlay
               muted
               loop
               playsInline
-              poster="/images/landing/happy2.webp"
-              className="object-cover w-full h-full"
+              className="absolute inset-0 object-cover w-full h-full"
             >
               <source src="/videos/snippet.mp4" type="video/mp4" />
             </video>

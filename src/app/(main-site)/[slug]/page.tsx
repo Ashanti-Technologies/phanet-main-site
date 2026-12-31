@@ -1,12 +1,13 @@
 import { notFound } from "next/navigation";
-import Image from "next/image";
+import Image from "@/app/components/remote-image";
 import { prisma } from "@/lib/database";
 
 type Props = {
   params: Promise<{ slug: string }>;
 };
 
-export const dynamic = "force-dynamic";
+// Cached on first visit: saves in admin clear it, and the layout refreshes it hourly.
+export const generateStaticParams = async () => [];
 
 export async function generateMetadata({ params }: Props) {
   const { slug } = await params;

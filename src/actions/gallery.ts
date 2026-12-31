@@ -26,6 +26,7 @@ import {
 function revalidateGallery(slug?: string) {
   revalidatePath("/admin/content/gallery", "layout");
   revalidatePath("/gallery");
+  revalidatePath("/events/[slug]", "page"); // event pages link to their albums
   if (slug) revalidatePath(`/gallery/${slug}`);
 }
 

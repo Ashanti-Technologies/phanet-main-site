@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import Image from "next/image";
+import Image from "@/app/components/remote-image";
 import {
   CalendarDays,
   Clock,
@@ -25,7 +25,8 @@ import {
 import { getEventBySlug } from "@/lib/events-data";
 import { APP_CONFIG } from "@/constants";
 
-export const dynamic = "force-dynamic";
+// Cached on first visit: saves in admin clear it, and the layout refreshes it hourly.
+export const generateStaticParams = async () => [];
 
 /**
  * Social preview image. Flyers are portrait and carry their own text, so pad

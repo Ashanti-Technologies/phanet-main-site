@@ -39,6 +39,7 @@ export default function Footer() {
           {/* Logo Section */}
           <div className="col-span-1">
             <Link
+              prefetch={false}
               href="/"
               className="inline-flex rounded-sm focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-4 focus-visible:ring-offset-gray-950"
             >
@@ -61,6 +62,7 @@ export default function Footer() {
             <ul>
               <li>
                 <Link
+                  prefetch={false}
                   href="/about"
                   className="inline-flex min-h-10 items-center rounded-sm text-gray-300 transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950 motion-reduce:transition-none"
                 >
@@ -69,6 +71,7 @@ export default function Footer() {
               </li>
               <li>
                 <Link
+                  prefetch={false}
                   href="/ministries"
                   className="inline-flex min-h-10 items-center rounded-sm text-gray-300 transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950 motion-reduce:transition-none"
                 >
@@ -77,6 +80,7 @@ export default function Footer() {
               </li>
               <li>
                 <Link
+                  prefetch={false}
                   href="/events"
                   className="inline-flex min-h-10 items-center rounded-sm text-gray-300 transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950 motion-reduce:transition-none"
                 >
@@ -85,6 +89,7 @@ export default function Footer() {
               </li>
               <li>
                 <Link
+                  prefetch={false}
                   href="/contact"
                   className="inline-flex min-h-10 items-center rounded-sm text-gray-300 transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950 motion-reduce:transition-none"
                 >
@@ -100,6 +105,7 @@ export default function Footer() {
             <ul>
               <li>
                 <Link
+                  prefetch={false}
                   href="/prayer"
                   className="inline-flex min-h-10 items-center rounded-sm text-gray-300 transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950 motion-reduce:transition-none"
                 >
@@ -108,7 +114,8 @@ export default function Footer() {
               </li>
               <li>
                 <Link
-                  href="/giving"
+                  prefetch={false}
+                  href="/give"
                   className="inline-flex min-h-10 items-center rounded-sm text-gray-300 transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950 motion-reduce:transition-none"
                 >
                   Give Online
@@ -116,6 +123,7 @@ export default function Footer() {
               </li>
               <li>
                 <Link
+                  prefetch={false}
                   href="/volunteer"
                   className="inline-flex min-h-10 items-center rounded-sm text-gray-300 transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950 motion-reduce:transition-none"
                 >
@@ -124,6 +132,7 @@ export default function Footer() {
               </li>
               <li>
                 <Link
+                  prefetch={false}
                   href="/claim"
                   className="inline-flex min-h-10 items-center rounded-sm text-gray-300 transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950 motion-reduce:transition-none"
                 >
@@ -193,12 +202,14 @@ export default function Footer() {
             </p>
             <div className="mt-4 flex gap-6 md:mt-0">
               <Link
+                prefetch={false}
                 href="/privacy"
                 className="inline-flex min-h-10 items-center rounded-sm text-sm text-gray-400 transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950 motion-reduce:transition-none"
               >
                 Privacy Policy
               </Link>
               <Link
+                prefetch={false}
                 href="/terms"
                 className="inline-flex min-h-10 items-center rounded-sm text-sm text-gray-400 transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950 motion-reduce:transition-none"
               >

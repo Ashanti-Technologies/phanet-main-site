@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import Image from "next/image";
+import Image from "@/app/components/remote-image";
 import { notFound } from "next/navigation";
 import { ArrowLeft, BookOpen, Download, ExternalLink } from "lucide-react";
 import { APP_CONFIG } from "@/constants";
@@ -13,7 +13,8 @@ import {
 import { BookReader } from "../_components/BookReader";
 import { TrackedLink } from "../_components/TrackedLink";
 
-export const dynamic = "force-dynamic";
+// Cached on first visit: saves in admin clear it, and the layout refreshes it hourly.
+export const generateStaticParams = async () => [];
 
 const KIND_LABEL = { BOOK: "Book", DEVOTIONAL: "Devotional", BOOKLET: "Booklet", MAGAZINE: "Magazine" } as const;
 

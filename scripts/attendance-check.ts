@@ -1,6 +1,6 @@
 // Self-check for check-in windows and attendance analytics. Run: pnpm tsx scripts/attendance-check.ts
 import assert from "node:assert/strict";
-import { arrivalDays, arrivalOpen, arrivedTime, correctedTime, isEarly, lastTimeAt, nextSession, openSessions, startedTime } from "../src/lib/check-in-window";
+import { arrivalDays, arrivalOpen, arrivedTime, correctedTime, isEarly, lastTimeAt, nextSession, openSessions, selfOpenSessions, startedTime } from "../src/lib/check-in-window";
 import {
   arrivalCurve, arrivalsByDay, headline, lastDaySeen, plannedDays, returning, saidTheydCome, saidVsArrived, seenBy, sessionRow,
   type AttendancePerson, type AttendanceSession, type Check,
@@ -30,7 +30,16 @@ assert.deepEqual(open(day, "2027-01-01T00:45"), ["crossover"]);
 assert.deepEqual(open(day, "2027-01-01T01:30"), []);
 assert.deepEqual(open(day, "2027-01-01T12:59"), ["noend"]);
 assert.deepEqual(open(day, "2027-01-01T13:00"), []);
-assert.equal(nextSession(day, d("2026-12-31T13:30"))?.opens.toISOString(), "2026-12-31T15:00:00.000Z");
+// Self check-in waits for the start; before it only staff can check people in.
+const selfOpen = (at: string) => selfOpenSessions(day, d(at)).map((x) => x.id);
+assert.deepEqual(selfOpen("2026-12-31T08:59"), []);
+assert.deepEqual(selfOpen("2026-12-31T09:00"), ["a"]);
+assert.deepEqual(selfOpen("2026-12-31T11:00"), ["b"]);
+assert.deepEqual(selfOpen("2026-12-31T15:59"), []);
+assert.deepEqual(selfOpen("2026-12-31T16:00"), ["teens", "adults"]);
+assert.deepEqual(selfOpen("2027-01-01T01:30"), []);
+assert.equal(nextSession(day, d("2026-12-31T13:30"))?.id, "teens");
+assert.equal(nextSession(day, d("2026-12-31T08:30"))?.id, "a"); // staff are in already, self isn't
 assert.equal(nextSession(day, d("2027-01-02T00:00")), null);
 
 const camp = { date: d("2026-12-30T12:00"), endDate: d("2027-01-03T00:00") };

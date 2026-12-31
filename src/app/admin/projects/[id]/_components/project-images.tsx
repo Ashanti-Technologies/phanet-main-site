@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
-import Image from "next/image";
+import Image from "@/app/components/remote-image";
 import type { CldUploadWidgetProps } from "next-cloudinary";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { addProjectImage, deleteProjectImage } from "@/actions/images";
